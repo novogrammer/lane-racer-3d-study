@@ -17,6 +17,7 @@ export interface GameSettings {
   course: CourseConfig
   startDistance: number
   lapSeconds: number
+  driveAcceleration: number
   laneMoveSeconds: number
   playerSize: number
   camera: {
@@ -56,6 +57,7 @@ export class GameApp {
     this.course = new Course(settings.course)
     this.session = new GameSession({
       speed: this.course.length / settings.lapSeconds,
+      driveAcceleration: settings.driveAcceleration,
       course: this.course,
       startDistance: settings.startDistance,
       laneMoveSeconds: settings.laneMoveSeconds,

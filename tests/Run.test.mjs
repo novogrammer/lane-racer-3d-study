@@ -10,6 +10,83 @@ const near = (actual, expected, tolerance = 1e-8) => assert.ok(
   `${actual} != ${expected}`,
 )
 
+test('resistance changes current speed and removal recovers toward normal speed', () => {
+  const run = new Run({ course, speed: 10, driveAcceleration: 12 })
+  run.setObstacleResistance(24)
+  run.advance(Run.stepSeconds)
+  near(run.speed, 9.8)
+  near(run.distance, 10 * Run.stepSeconds)
+  run.setObstacleResistance(0)
+  run.advance(Run.stepSeconds)
+  near(run.speed, 9.8 + 12 * (1 - (9.8 / 10) ** 2) * Run.stepSeconds)
+  run.advance(5)
+  assert.ok(run.speed > 9.99 && run.speed <= 10)
+})
+
+test('curve and occupied lane only change progress, not current speed', () => {
+  const rectangle = createRectangleCourse()
+  const straight = new Run({ course: rectangle, speed: 10, startDistance: 20 })
+  const bend = new Run({ course: rectangle, speed: 10, startDistance: 90 })
+  for (const run of [straight, bend]) {
+    run.moveLane(1)
+    run.setObstacleResistance(20)
+    run.advance(0.4)
+  }
+  near(straight.speed, bend.speed)
+  assert.ok(bend.distance > straight.distance)
+})
+
+test('speed updates are independent of frame intervals and freeze during pause', () => {
+  const run = new Run({ course, speed: 10 })
+  const split = new Run({ course, speed: 10 })
+  for (const state of [run, split]) state.setObstacleResistance(20)
+  run.advance(0.5)
+  for (let i = 0; i < 30; i++) split.advance(1 / 60)
+  near(run.speed, split.speed)
+  near(run.distance, split.distance)
+  run.pause()
+  const pausedSpeed = run.speed
+  run.advance(100)
+  near(run.speed, pausedSpeed)
+  run.resume()
+  for (const state of [run, split]) state.setObstacleResistance(0)
+  run.advance(1)
+  for (let i = 0; i < 144; i++) split.advance(1 / 144)
+  near(run.speed, split.speed)
+  near(run.distance, split.distance)
+})
+
+test('large resistance cannot reverse movement and speed can recover from zero', () => {
+  const run = new Run({ course, speed: 10 })
+  run.setObstacleResistance(10000)
+  run.advance(0.1)
+  assert.equal(run.speed, 0)
+  assert.ok(Number.isFinite(run.distance))
+  const stoppedDistance = run.distance
+  run.advance(0.1)
+  near(run.distance, stoppedDistance)
+  run.setObstacleResistance(0)
+  run.advance(0.1)
+  assert.ok(run.speed > 0)
+  assert.ok(run.distance > stoppedDistance)
+})
+
+test('acceleration is configurable and invalid coefficients are rejected', () => {
+  for (const value of [0, -1, NaN, Infinity]) {
+    assert.throws(() => new Run({ course, speed: 10, driveAcceleration: value }))
+  }
+  const run = new Run({ course, speed: 10 })
+  for (const value of [-1, NaN, Infinity]) assert.throws(() => run.setObstacleResistance(value))
+  const fast = new Run({ course, speed: 10, driveAcceleration: 48 })
+  for (const state of [run, fast]) {
+    state.setObstacleResistance(10000)
+    state.advance(Run.stepSeconds)
+    state.setObstacleResistance(0)
+    state.advance(Run.stepSeconds)
+  }
+  near(fast.speed, run.speed * 2)
+})
+
 test('a full lap stops at the finish with the same time at different frame rates', () => {
   for (const delta of [1 / 30, 1 / 60, 1 / 144, 0.7, 31]) {
     const state = new Run({ speed: courseLength / 30, course })

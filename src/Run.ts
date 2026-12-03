@@ -5,6 +5,7 @@ import { LANE_ANGLES } from './Course.ts'
 
 export interface RunConfig {
   readonly speed: number
+  readonly driveAcceleration?: number
   readonly course: Course
   readonly startDistance?: number
   readonly laneMoveSeconds?: number
@@ -14,7 +15,10 @@ export type RunStatus = 'running' | 'paused' | 'finished'
 
 export class Run {
   static readonly stepSeconds = 1 / 120
-  private readonly speed: number
+  private readonly normalSpeed: number
+  private readonly driveAcceleration: number
+  private speedValue: number
+  private obstacleResistance = 0
   private readonly courseLength: number
   private readonly course: Course
   private readonly startDistance: number
@@ -27,7 +31,12 @@ export class Run {
   constructor(config: RunConfig) {
     const { speed, course } = config
     if (!Number.isFinite(speed) || speed <= 0) throw new Error('Run speed must be finite and positive.')
-    this.speed = speed
+    this.normalSpeed = speed
+    this.speedValue = speed
+    this.driveAcceleration = config.driveAcceleration ?? 24
+    if (!Number.isFinite(this.driveAcceleration) || this.driveAcceleration <= 0) {
+      throw new Error('Drive acceleration must be finite and positive.')
+    }
     this.course = course
     this.courseLength = course.length
     this.startDistance = config.startDistance ?? 0
@@ -45,6 +54,16 @@ export class Run {
 
   get status(): RunStatus {
     return this.statusValue
+  }
+
+  get speed(): number { return this.speedValue }
+
+  /** Additional deceleration; the caller controls when it starts and ends. */
+  setObstacleResistance(resistance: number): void {
+    if (!Number.isFinite(resistance) || resistance < 0) {
+      throw new Error('Obstacle resistance must be finite and non-negative.')
+    }
+    this.obstacleResistance = resistance
   }
 
   get lane(): number { return this.lanes.lane }
@@ -71,11 +90,15 @@ export class Run {
     const location = this.course.locate(this.startDistance + this.distanceValue)
     const curvature = this.course.sections[location.sectionIndex].curvature
     const offset = this.course.config.pipeRadius * Math.sin(LANE_ANGLES[this.lanes.lane])
-    const progressSpeed = this.speed / (1 - curvature * offset)
+    const progressSpeed = this.speedValue / (1 - curvature * offset)
     const distanceLeft = Math.max(0, this.courseLength - this.distanceValue)
-    const finishes = progressSpeed * Run.stepSeconds >= distanceLeft
+    const finishes = progressSpeed > 0 && progressSpeed * Run.stepSeconds >= distanceLeft
     const seconds = finishes ? distanceLeft / progressSpeed : Run.stepSeconds
 
+    // Explicit Euler: both distance and acceleration use the speed at the start of this step.
+    const acceleration = this.driveAcceleration * (1 - (this.speedValue / this.normalSpeed) ** 2)
+      - this.obstacleResistance
+    this.speedValue = Math.max(0, Math.min(this.normalSpeed, this.speedValue + acceleration * seconds))
     this.lanes.advance(seconds)
     this.elapsedValue += seconds
     this.distanceValue += progressSpeed * seconds
