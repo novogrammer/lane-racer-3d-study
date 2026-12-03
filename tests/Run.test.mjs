@@ -19,10 +19,23 @@ test('a full lap stops at the finish with the same time at different frame rates
     assert.equal(state.distance, courseLength)
     state.advance(10)
     state.pause()
+    state.resume()
     assert.equal(state.status, 'finished')
     near(state.elapsed, 30)
     assert.equal(state.distance, courseLength)
   }
+})
+
+test('resume preserves progress without adding the paused interval', () => {
+  const run = new Run({ speed: 10, courseLength })
+  run.advance(2)
+  run.pause()
+  run.advance(100)
+  run.resume()
+  run.advance(1)
+  assert.equal(run.status, 'running')
+  assert.equal(run.distance, 30)
+  assert.equal(run.elapsed, 3)
 })
 
 test('paused runs do not accumulate elapsed time or distance', () => {

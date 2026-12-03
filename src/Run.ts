@@ -50,4 +50,8 @@ export class Run {
   pause(): void {
     if (this.statusValue === 'running') this.statusValue = 'paused'
   }
+
+  resume(): void {
+    if (this.statusValue === 'paused') this.statusValue = 'running'
+  }
 }

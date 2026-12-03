@@ -10,7 +10,8 @@ import { Course } from './Course.ts'
 import type { CourseConfig } from './Course.ts'
 import { CourseView } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
-import { Run } from './Run.ts'
+import { GameSession } from './GameSession.ts'
+import { GameUI } from './GameUI.ts'
 
 export interface GameSettings {
   course: CourseConfig
@@ -32,7 +33,8 @@ export class GameApp {
   private readonly course: Course
   private readonly courseView: CourseView
   private readonly playerView: PlayerView
-  private readonly run: Run
+  private readonly session: GameSession
+  private readonly ui: GameUI
   private readonly scene = new Scene()
   private readonly light = new DirectionalLight(0xffffff, 2)
   private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 2)
@@ -41,7 +43,7 @@ export class GameApp {
   private readonly resizeObserver: ResizeObserver
   private readonly touchScreen = window.matchMedia('(hover: none) and (pointer: coarse)')
   private previousTime: number | undefined
-  private started = false
+  private windowActive = document.hasFocus()
   private disposed = false
   private rendererReady = false
   private startPromise: Promise<void> | undefined
@@ -51,7 +53,7 @@ export class GameApp {
     this.container = container
     this.settings = settings
     this.course = new Course(settings.course)
-    this.run = new Run({ speed: this.course.length / settings.lapSeconds, courseLength: this.course.length })
+    this.session = new GameSession({ speed: this.course.length / settings.lapSeconds, courseLength: this.course.length })
     this.courseView = new CourseView(this.course)
     this.playerView = new PlayerView(settings.playerSize)
     this.camera = new PerspectiveCamera(settings.camera.verticalFov, 1, 0.1, 350)
@@ -59,9 +61,32 @@ export class GameApp {
     this.light.position.set(20, 40, -15)
     this.scene.add(this.ambientLight, this.light, this.courseView.object, this.playerView.object)
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
+    this.ui = new GameUI(container, {
+      start: () => {
+        if (this.session.begin()) this.previousTime = performance.now()
+        this.refresh()
+      },
+      pause: () => {
+        this.advanceTo(performance.now())
+        this.session.pause()
+        this.previousTime = undefined
+        this.refresh()
+      },
+      resume: () => {
+        if (this.session.resume()) this.previousTime = performance.now()
+        this.refresh()
+      },
+      title: () => {
+        this.session.returnToTitle()
+        this.previousTime = undefined
+        this.refresh()
+      },
+    })
+    this.session.setEnvironment(!document.hidden && this.windowActive, this.isPortraitPhone())
+    this.ui.render(this.session)
     this.resizeObserver = new ResizeObserver(() => {
       this.resize()
-      this.pauseForInterruption()
+      this.handleEnvironmentChange()
     })
   }
 
@@ -75,7 +100,11 @@ export class GameApp {
     if (this.disposePromise) return this.disposePromise
     this.disposed = true
     this.resizeObserver.disconnect()
-    document.removeEventListener('visibilitychange', this.pauseForInterruption)
+    document.removeEventListener('visibilitychange', this.handleEnvironmentChange)
+    window.removeEventListener('blur', this.handleWindowBlur)
+    window.removeEventListener('focus', this.handleWindowFocus)
+    this.touchScreen.removeEventListener('change', this.handleEnvironmentChange)
+    this.ui.dispose()
     this.disposePromise = this.releaseResources()
     return this.disposePromise
   }
@@ -86,9 +115,14 @@ export class GameApp {
     if (this.disposed) return
     this.container.append(this.renderer.domElement)
     this.resize()
-    this.updateView()
+    this.session.setReady()
+    this.windowActive = document.hasFocus()
+    this.handleEnvironmentChange()
     this.resizeObserver.observe(this.container)
-    document.addEventListener('visibilitychange', this.pauseForInterruption)
+    document.addEventListener('visibilitychange', this.handleEnvironmentChange)
+    window.addEventListener('blur', this.handleWindowBlur)
+    window.addEventListener('focus', this.handleWindowFocus)
+    this.touchScreen.addEventListener('change', this.handleEnvironmentChange)
     await this.renderer.setAnimationLoop(this.animate)
   }
 
@@ -117,7 +151,7 @@ export class GameApp {
 
   private updateView(): void {
     const { startDistance, playerSize, camera: cameraSettings } = this.settings
-    const distance = startDistance + this.run.distance
+    const distance = startDistance + this.session.distance
     const position = this.course.pointAt(distance, 0, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
     this.playerView.update(position, frame)
@@ -137,27 +171,43 @@ export class GameApp {
     return this.touchScreen.matches && this.container.clientHeight > this.container.clientWidth
   }
 
-  private readonly pauseForInterruption = (): void => {
-    if (this.started && this.run.status === 'running' && (document.hidden || this.isPortraitPhone())) {
-      this.run.pause()
+  private refresh(): void {
+    this.updateView()
+    this.ui.render(this.session)
+  }
+
+  private advanceTo(time: number): void {
+    // A user event can run after the RAF timestamp but before its callback.
+    time = Math.max(time, this.previousTime ?? time)
+    if (this.previousTime !== undefined) {
+      this.session.advance(Math.max(0, (time - this.previousTime) / 1000))
     }
-    this.previousTime = undefined
+    this.previousTime = this.session.phase === 'running' ? time : undefined
+  }
+
+  private readonly handleEnvironmentChange = (): void => {
+    if (this.disposed) return
+    this.advanceTo(performance.now())
+    this.session.setEnvironment(!document.hidden && this.windowActive, this.isPortraitPhone())
+    if (this.session.phase !== 'running') this.previousTime = undefined
+    this.refresh()
+  }
+
+  private readonly handleWindowBlur = (): void => {
+    this.windowActive = false
+    this.handleEnvironmentChange()
+  }
+
+  private readonly handleWindowFocus = (): void => {
+    this.windowActive = true
+    this.handleEnvironmentChange()
   }
 
   private readonly animate = (time: number): void => {
     if (this.disposed) return
-    // UI and a resume control come next; interruptions remain paused until reload.
-    if (!document.hidden && !this.isPortraitPhone() && this.run.status === 'running') {
-      this.started = true
-      if (this.previousTime !== undefined) {
-        this.run.advance((time - this.previousTime) / 1000)
-        if (this.run.distance >= this.course.length) console.info(`1周完了: ${this.run.elapsed.toFixed(2)}秒`)
-      }
-      this.previousTime = time
-    } else {
-      this.previousTime = undefined
-    }
-    this.updateView()
+    this.session.setEnvironment(!document.hidden && this.windowActive, this.isPortraitPhone())
+    this.advanceTo(time)
+    this.refresh()
     this.renderer.render(this.scene, this.camera)
   }
 }
