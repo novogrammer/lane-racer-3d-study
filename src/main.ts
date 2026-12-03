@@ -19,6 +19,7 @@ const settings: GameSettings = {
   },
   startDistance: 40,
   lapSeconds: 30,
+  laneMoveSeconds: 0.2,
   playerSize: 1.2,
   camera: { verticalFov: 60, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 },
 }

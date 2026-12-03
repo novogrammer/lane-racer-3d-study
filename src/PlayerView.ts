@@ -1,9 +1,13 @@
-import { BoxGeometry, Mesh, MeshLambertMaterial } from 'three/webgpu'
+import { BoxGeometry, Matrix4, Mesh, MeshLambertMaterial, Vector3 } from 'three/webgpu'
 import type { CourseFrame, CoursePoint } from './Course.ts'
 
 export class PlayerView {
   readonly object: Mesh<BoxGeometry, MeshLambertMaterial>
   private disposed = false
+  private readonly forward = new Vector3()
+  private readonly up = new Vector3()
+  private readonly right = new Vector3()
+  private readonly orientation = new Matrix4()
 
   constructor(size: number) {
     this.object = new Mesh(
@@ -12,10 +16,13 @@ export class PlayerView {
     )
   }
 
-  update(position: CoursePoint, frame: CourseFrame): void {
+  update(position: CoursePoint, frame: CourseFrame, angle: number): void {
     this.object.position.set(position.x, position.y, position.z)
-    // Only yaw is needed while the Cube stays in the bottom (central) lane.
-    this.object.rotation.y = Math.atan2(frame.tangentX, frame.tangentZ)
+    this.forward.set(frame.tangentX, 0, frame.tangentZ)
+    this.up.set(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)
+    this.right.crossVectors(this.up, this.forward)
+    this.orientation.makeBasis(this.right, this.up, this.forward)
+    this.object.quaternion.setFromRotationMatrix(this.orientation)
   }
 
   dispose(): void {

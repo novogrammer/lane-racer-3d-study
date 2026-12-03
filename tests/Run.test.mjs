@@ -47,3 +47,28 @@ test('paused runs do not accumulate elapsed time or distance', () => {
   assert.equal(state.elapsed, 1)
   assert.equal(state.distance, 10)
 })
+
+test('lane movement shares pause and finish timing with forward progress', () => {
+  const run = new Run({ speed: 10, courseLength, laneMoveSeconds: 0.2 })
+  run.moveLane(1)
+  run.advance(0.05)
+  const angle = run.laneAngle
+  run.pause()
+  run.moveLane(-1)
+  run.advance(100)
+  assert.equal(run.laneAngle, angle)
+  assert.equal(run.targetLane, 4)
+  run.resume()
+  run.advance(0.15)
+  near(run.laneAngle, Math.PI / 6)
+
+  const finish = new Run({ speed: 10, courseLength: 1, laneMoveSeconds: 0.2 })
+  finish.moveLane(1)
+  finish.advance(1)
+  assert.equal(finish.status, 'finished')
+  near(finish.laneAngle, Math.PI / 12)
+  finish.moveLane(1)
+  finish.advance(1)
+  assert.equal(finish.targetLane, 4)
+  near(finish.laneAngle, Math.PI / 12)
+})

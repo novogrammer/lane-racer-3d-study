@@ -1,10 +1,12 @@
 import type { GameSession } from './GameSession.ts'
+import type { LaneDirection } from './LaneMovement.ts'
 
 export interface GameUIActions {
   start(): void
   pause(): void
   resume(): void
   title(): void
+  move(direction: LaneDirection): void
 }
 
 export class GameUI {
@@ -21,6 +23,10 @@ export class GameUI {
   private readonly pauseButton: HTMLButtonElement
   private readonly resumeButton: HTMLButtonElement
   private readonly titleButton: HTMLButtonElement
+  private readonly leftButton: HTMLButtonElement
+  private readonly rightButton: HTMLButtonElement
+  private readonly window: Window
+  private readonly heldKeys = new Set<string>()
   private focusKey = ''
   private focusTarget: HTMLElement | undefined
   private session: GameSession | undefined
@@ -28,6 +34,7 @@ export class GameUI {
 
   constructor(container: HTMLElement, actions: GameUIActions) {
     this.actions = actions
+    this.window = container.ownerDocument.defaultView!
     this.root = container.ownerDocument.createElement('div')
     this.root.className = 'game-ui'
     this.root.innerHTML = `
@@ -36,10 +43,10 @@ export class GameUI {
         <button class="game-button game-pause" data-action="pause" type="button" aria-label="一時停止">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
         </button>
-        <button class="game-button game-left" type="button" aria-label="左へ移動" disabled>
+        <button class="game-button game-left" data-action="left" type="button" aria-label="左へ移動" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
         </button>
-        <button class="game-button game-right" type="button" aria-label="右へ移動" disabled>
+        <button class="game-button game-right" data-action="right" type="button" aria-label="右へ移動" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
         </button>
       </div>
@@ -70,8 +77,13 @@ export class GameUI {
     this.pauseButton = find('[data-action="pause"]')
     this.resumeButton = find('[data-action="resume"]')
     this.titleButton = find('[data-action="title"]')
+    this.leftButton = find('[data-action="left"]')
+    this.rightButton = find('[data-action="right"]')
     this.root.addEventListener('click', this.handleClick)
     this.root.addEventListener('keydown', this.handleKeydown)
+    this.window.addEventListener('keydown', this.handleLaneKeydown)
+    this.window.addEventListener('keyup', this.handleLaneKeyup)
+    this.window.addEventListener('blur', this.clearHeldKeys)
     container.append(this.root)
   }
 
@@ -85,6 +97,8 @@ export class GameUI {
     this.hud.hidden = phase === 'title' || phase === 'result'
     this.hud.inert = phase !== 'running' || portrait
     this.pauseButton.disabled = phase !== 'running' || !canPlay
+    this.leftButton.disabled = phase !== 'running' || !canPlay
+    this.rightButton.disabled = phase !== 'running' || !canPlay
     this.titleScreen.hidden = phase !== 'title'
     this.titleScreen.inert = portrait
     this.startButton.disabled = !canPlay || phase !== 'title'
@@ -112,6 +126,10 @@ export class GameUI {
     this.disposed = true
     this.root.removeEventListener('click', this.handleClick)
     this.root.removeEventListener('keydown', this.handleKeydown)
+    this.window.removeEventListener('keydown', this.handleLaneKeydown)
+    this.window.removeEventListener('keyup', this.handleLaneKeyup)
+    this.window.removeEventListener('blur', this.clearHeldKeys)
+    this.clearHeldKeys()
     this.root.remove()
   }
 
@@ -125,12 +143,35 @@ export class GameUI {
       case 'pause': if (session.phase === 'running' && session.canPlay) this.actions.pause(); break
       case 'resume': if (session.phase === 'paused' && session.canPlay) this.actions.resume(); break
       case 'title': if (session.phase === 'result') this.actions.title(); break
+      case 'left': if (session.phase === 'running' && session.canPlay) this.actions.move(-1); break
+      case 'right': if (session.phase === 'running' && session.canPlay) this.actions.move(1); break
     }
   }
 
   private readonly handleKeydown = (event: KeyboardEvent): void => {
+    const action = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-action]')?.dataset.action
+    if ((action === 'left' || action === 'right') && (event.key === 'Enter' || event.key === ' ') && event.repeat) {
+      event.preventDefault()
+    }
     if (event.key !== 'Tab' || !this.focusTarget) return
     event.preventDefault()
     this.focusTarget.focus({ preventScroll: true })
+  }
+
+  private readonly handleLaneKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    if (event.repeat || this.heldKeys.has(event.key)) return
+    this.heldKeys.add(event.key)
+    if (this.session?.phase !== 'running' || !this.session.canPlay) return
+    this.actions.move(event.key === 'ArrowLeft' ? -1 : 1)
+  }
+
+  private readonly handleLaneKeyup = (event: KeyboardEvent): void => {
+    this.heldKeys.delete(event.key)
+  }
+
+  private readonly clearHeldKeys = (): void => {
+    this.heldKeys.clear()
   }
 }

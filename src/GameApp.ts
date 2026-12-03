@@ -17,6 +17,7 @@ export interface GameSettings {
   course: CourseConfig
   startDistance: number
   lapSeconds: number
+  laneMoveSeconds: number
   playerSize: number
   camera: {
     verticalFov: number
@@ -53,7 +54,11 @@ export class GameApp {
     this.container = container
     this.settings = settings
     this.course = new Course(settings.course)
-    this.session = new GameSession({ speed: this.course.length / settings.lapSeconds, courseLength: this.course.length })
+    this.session = new GameSession({
+      speed: this.course.length / settings.lapSeconds,
+      courseLength: this.course.length,
+      laneMoveSeconds: settings.laneMoveSeconds,
+    })
     this.courseView = new CourseView(this.course)
     this.playerView = new PlayerView(settings.playerSize)
     this.camera = new PerspectiveCamera(settings.camera.verticalFov, 1, 0.1, 350)
@@ -79,6 +84,11 @@ export class GameApp {
       title: () => {
         this.session.returnToTitle()
         this.previousTime = undefined
+        this.refresh()
+      },
+      move: direction => {
+        this.advanceTo(performance.now())
+        this.session.moveLane(direction)
         this.refresh()
       },
     })
@@ -152,9 +162,9 @@ export class GameApp {
   private updateView(): void {
     const { startDistance, playerSize, camera: cameraSettings } = this.settings
     const distance = startDistance + this.session.distance
-    const position = this.course.pointAt(distance, 0, playerSize / 2 + 0.03)
+    const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
-    this.playerView.update(position, frame)
+    this.playerView.update(position, frame, this.session.laneAngle)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,
       frame.y + cameraSettings.height,

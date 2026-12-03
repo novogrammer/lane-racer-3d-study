@@ -1,5 +1,6 @@
 import { Run } from './Run.ts'
 import type { RunConfig } from './Run.ts'
+import type { LaneDirection } from './LaneMovement.ts'
 
 export type GamePhase = 'title' | 'running' | 'paused' | 'result'
 
@@ -20,6 +21,9 @@ export class GameSession {
   get phase(): GamePhase { return this.phaseValue }
   get distance(): number { return this.run.distance }
   get elapsed(): number { return this.run.elapsed }
+  get lane(): number { return this.run.lane }
+  get targetLane(): number { return this.run.targetLane }
+  get laneAngle(): number { return this.run.laneAngle }
   get portrait(): boolean { return this.portraitValue }
   get canPlay(): boolean { return this.readyValue && this.visibleValue && !this.portraitValue }
 
@@ -44,6 +48,10 @@ export class GameSession {
     if (this.phaseValue !== 'running' || !this.canPlay) return
     this.run.advance(delta)
     if (this.run.status === 'finished') this.phaseValue = 'result'
+  }
+
+  moveLane(direction: LaneDirection): void {
+    if (this.phaseValue === 'running' && this.canPlay) this.run.moveLane(direction)
   }
 
   pause(): void {
