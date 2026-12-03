@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Course, LANE_ANGLES } from '../src/course.ts'
+import { Course, LANE_ANGLES } from '../src/Course.ts'
 import { Group } from 'three/webgpu'
-import { CourseView } from '../src/course-view.ts'
-import { PlayerView } from '../src/player-view.ts'
-import { Run } from '../src/run.ts'
+import { CourseView } from '../src/CourseView.ts'
+import { PlayerView } from '../src/PlayerView.ts'
+import { Run } from '../src/Run.ts'
 
 const course = new Course({ straightLengths: [80, 55], turnRadius: 32, pipeRadius: 7 })
 const near = (actual, expected, tolerance = 1e-8) => assert.ok(

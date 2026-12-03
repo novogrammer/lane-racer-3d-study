@@ -8,11 +8,11 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 | ファイル | 責務 |
 | --- | --- |
-| `src/course.ts` | `Course`が設定・区間・全長を保持し、`sample(distance)`と`pointAt(distance, angle, inwardOffset)`で中心線と断面位置を計算 |
-| `src/course-view.ts` | `CourseView`がハーフパイプメッシュ、7本のレーン位置ガイドとその描画リソースを所有 |
-| `src/player-view.ts` | `PlayerView`がCubeの描画・姿勢反映と描画リソースを所有 |
-| `src/run.ts` | `Run`が速度・コース長と走行状態を保持し、`advance(delta)`で距離・計時・1周到達を更新、`pause()`で停止 |
-| `src/game-app.ts` | `GameApp`がレンダラー、光源、カメラ、各View、サイズ監視、イベントとループを所有 |
+| `src/Course.ts` | `Course`が設定・区間・全長を保持し、`sample(distance)`と`pointAt(distance, angle, inwardOffset)`で中心線と断面位置を計算 |
+| `src/CourseView.ts` | `CourseView`がハーフパイプメッシュ、7本のレーン位置ガイドとその描画リソースを所有 |
+| `src/PlayerView.ts` | `PlayerView`がCubeの描画・姿勢反映と描画リソースを所有 |
+| `src/Run.ts` | `Run`が速度・コース長と走行状態を保持し、`advance(delta)`で距離・計時・1周到達を更新、`pause()`で停止 |
+| `src/GameApp.ts` | `GameApp`がレンダラー、光源、カメラ、各View、サイズ監視、イベントとループを所有 |
 | `src/main.ts` | 調整用設定、`GameApp`の起動とHMR時の破棄 |
 
 調整用仮値は`src/main.ts`の`settings`に集約。直線長80・55、カーブR32、断面半径7、Cubeの一辺1.2、縦FOV60度、1周30秒を使う。周回方向は上から見て時計回り。数値と周回方向は検証用の設定であり、最終仕様の決定ではない。最初は直線の中間から走行する。
@@ -307,6 +307,8 @@ camera.up      = U
 ゲーム状態をMeshの位置から逆算しない。純粋な数値状態から表示へ反映する。ファイルの分割は実装規模に合わせ、障害物・保存・モデル差し替えの仕組みを先行して作らない。
 
 ### リソースの所有と破棄
+
+クラスを定義するファイル名はクラス名に合わせる（例：`Course.ts`、`GameApp.ts`）。起動処理の`main.ts`はそのままとする。
 
 `dispose()`が必要な描画リソースと監視・イベントのライフサイクルはクラスで管理する。生成したクラスが解放の責任を持ち、外部でシーングラフを走査して各リソースを破棄する構成は使わない。
 

@@ -1,5 +1,5 @@
 import './style.scss'
-import { GameApp } from './game-app.ts'
+import { GameApp } from './GameApp.ts'
 
 // Prototype values; these are tuning parameters, not final game specifications.
 const settings = {

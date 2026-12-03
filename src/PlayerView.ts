@@ -1,5 +1,5 @@
 import { BoxGeometry, Mesh, MeshLambertMaterial } from 'three/webgpu'
-import type { CourseFrame, CoursePoint } from './course.ts'
+import type { CourseFrame, CoursePoint } from './Course.ts'
 
 export class PlayerView {
   readonly object: Mesh<BoxGeometry, MeshLambertMaterial>

@@ -9,8 +9,8 @@ import {
   MeshLambertMaterial,
   Vector3,
 } from 'three/webgpu'
-import { LANE_ANGLES } from './course.ts'
-import type { Course } from './course.ts'
+import { LANE_ANGLES } from './Course.ts'
+import type { Course } from './Course.ts'
 
 export class CourseView {
   readonly object = new Group()

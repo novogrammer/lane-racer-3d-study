@@ -6,11 +6,11 @@ import {
   Scene,
   WebGPURenderer,
 } from 'three/webgpu'
-import { Course } from './course.ts'
-import type { CourseConfig } from './course.ts'
-import { CourseView } from './course-view.ts'
-import { PlayerView } from './player-view.ts'
-import { Run } from './run.ts'
+import { Course } from './Course.ts'
+import type { CourseConfig } from './Course.ts'
+import { CourseView } from './CourseView.ts'
+import { PlayerView } from './PlayerView.ts'
+import { Run } from './Run.ts'
 
 export interface GameSettings {
   course: CourseConfig
