@@ -22,6 +22,13 @@ const settings: GameSettings = {
   driveAcceleration: 24,
   laneMoveSeconds: 0.2,
   playerSize: 1.2,
+  obstacles: [
+    { id: 'straight-1', distance: 65, lane: 3, length: 2 },
+    { id: 'straight-2', distance: 155, lane: 4, length: 2 },
+    { id: 'straight-3', distance: 275, lane: 2, length: 2 },
+  ],
+  obstacleSize: 2,
+  obstaclePenalty: { resistance: 30, durationSeconds: 0.25 },
   camera: { verticalFov: 60, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 },
 }
 

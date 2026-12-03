@@ -12,6 +12,8 @@ import { CourseView } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
 import { GameSession } from './GameSession.ts'
 import { GameUI } from './GameUI.ts'
+import { ObstacleView } from './ObstacleView.ts'
+import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
 
 export interface GameSettings {
   course: CourseConfig
@@ -20,6 +22,9 @@ export interface GameSettings {
   driveAcceleration: number
   laneMoveSeconds: number
   playerSize: number
+  obstacles: readonly ObstacleConfig[]
+  obstacleSize: number
+  obstaclePenalty: ObstaclePenalty
   camera: {
     verticalFov: number
     followDistance: number
@@ -35,6 +40,7 @@ export class GameApp {
   private readonly course: Course
   private readonly courseView: CourseView
   private readonly playerView: PlayerView
+  private readonly obstacleView: ObstacleView
   private readonly session: GameSession
   private readonly ui: GameUI
   private readonly scene = new Scene()
@@ -61,13 +67,16 @@ export class GameApp {
       course: this.course,
       startDistance: settings.startDistance,
       laneMoveSeconds: settings.laneMoveSeconds,
+      obstacles: settings.obstacles,
+      obstaclePenalty: settings.obstaclePenalty,
     })
     this.courseView = new CourseView(this.course)
     this.playerView = new PlayerView(settings.playerSize)
+    this.obstacleView = new ObstacleView(this.course, settings.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.verticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
     this.light.position.set(20, 40, -15)
-    this.scene.add(this.ambientLight, this.light, this.courseView.object, this.playerView.object)
+    this.scene.add(this.ambientLight, this.light, this.courseView.object, this.playerView.object, this.obstacleView.object)
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
     this.ui = new GameUI(container, {
       start: () => {
@@ -146,6 +155,7 @@ export class GameApp {
     if (this.rendererReady) await this.renderer.setAnimationLoop(null)
     this.courseView.dispose()
     this.playerView.dispose()
+    this.obstacleView.dispose()
     this.light.dispose()
     this.ambientLight.dispose()
     this.scene.clear()
@@ -167,7 +177,7 @@ export class GameApp {
     const distance = startDistance + this.session.distance
     const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
-    this.playerView.update(position, frame, this.session.laneAngle)
+    this.playerView.update(position, frame, this.session.laneAngle, this.session.isSlowed)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,
       frame.y + cameraSettings.height,

@@ -21,6 +21,8 @@ export class GameSession {
   get phase(): GamePhase { return this.phaseValue }
   get distance(): number { return this.run.distance }
   get elapsed(): number { return this.run.elapsed }
+  get speed(): number { return this.run.speed }
+  get isSlowed(): boolean { return this.run.isSlowed }
   get lane(): number { return this.run.lane }
   get targetLane(): number { return this.run.targetLane }
   get laneAngle(): number { return this.run.laneAngle }

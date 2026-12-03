@@ -10,6 +10,160 @@ const near = (actual, expected, tolerance = 1e-8) => assert.ok(
   `${actual} != ${expected}`,
 )
 
+test('obstacles detect swept travel without hitting other lanes', () => {
+  for (const lane of [3, 4]) {
+    const run = new Run({ course, speed: 240, obstacles: [{ id: 'thin', distance: 1, lane, length: 0.01 }] })
+    run.advance(Run.stepSeconds)
+    near(run.distance, 2)
+    near(run.resistanceSecondsLeft, lane === 3 ? 0.25 : 0)
+    assert.equal(run.isSlowed, lane === 3)
+    run.advance(Run.stepSeconds)
+    assert.equal(run.speed < 240, lane === 3)
+  }
+})
+
+test('swept collision respects membership on both sides of a midpoint inside a step', () => {
+  for (const [distance, lane, hits] of [[1.01, 4, false], [1.04, 3, false], [1.04, 4, true], [1.01, 3, true]]) {
+    const run = new Run({ course: createRectangleCourse(), speed: 10, laneMoveSeconds: 0.205,
+      obstacles: [{ id: 'midpoint', distance, lane, length: 0.001 }] })
+    run.moveLane(1)
+    run.advance(13 * Run.stepSeconds)
+    assert.equal(run.resistanceSecondsLeft > 0, hits, `distance=${distance}, lane=${lane}`)
+  }
+})
+
+test('entering a lane sideways inside an obstacle interval causes one penalty only', () => {
+  const run = new Run({ course, speed: 10,
+    obstacles: [{ id: 'long', distance: 20, lane: 4, length: 40 }] })
+  run.moveLane(1)
+  run.advance(0.1)
+  assert.equal(run.lane, 4)
+  near(run.resistanceSecondsLeft, 0.25)
+  run.advance(0.1)
+  near(run.resistanceSecondsLeft, 0.15)
+  run.advance(0.2)
+  assert.equal(run.resistanceSecondsLeft, 0)
+  assert.equal(run.isSlowed, true)
+  assert.ok(run.distance < 40)
+  run.advance(3)
+  assert.equal(run.speed, 10)
+  assert.equal(run.isSlowed, false)
+})
+
+test('the exact midpoint at a step end belongs only to the destination lane', () => {
+  for (const lane of [3, 4]) {
+    const run = new Run({ course, speed: 120, laneMoveSeconds: 1 / 60,
+      obstacles: [{ id: 'boundary', distance: 1.5, lane, length: 1 }] })
+    run.moveLane(1)
+    run.advance(Run.stepSeconds)
+    assert.equal(run.lane, 4)
+    near(run.distance, 1)
+    assert.equal(run.resistanceSecondsLeft > 0, lane === 4)
+  }
+})
+
+test('another obstacle refreshes duration without adding resistance or duration', () => {
+  const make = distances => new Run({ course, speed: 10, driveAcceleration: 12,
+    obstaclePenalty: { resistance: 6, durationSeconds: 1 },
+    obstacles: distances.map((distance, i) => ({ id: String(i), distance, lane: 3, length: 0.01 })) })
+  const single = make([0.1])
+  const multiple = make([0.1, 0.4])
+  single.advance(0.05)
+  multiple.advance(0.05)
+  near(single.speed, multiple.speed)
+  assert.ok(multiple.resistanceSecondsLeft > single.resistanceSecondsLeft)
+  assert.ok(multiple.resistanceSecondsLeft <= 1)
+  const speed = multiple.speed
+  multiple.advance(Run.stepSeconds)
+  near(multiple.speed, speed + (12 * (1 - (speed / 10) ** 2) - 6) * Run.stepSeconds)
+})
+
+test('timed penalties freeze during pause and finish, and finish time includes slowdown', () => {
+  const run = new Run({ course, speed: 10,
+    obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
+  run.advance(0.1)
+  const remaining = run.resistanceSecondsLeft
+  const speed = run.speed
+  run.pause()
+  run.advance(100)
+  near(run.resistanceSecondsLeft, remaining)
+  near(run.speed, speed)
+  run.resume()
+  run.advance(100)
+  assert.equal(run.status, 'finished')
+  assert.ok(run.elapsed > 48)
+  const finalSpeed = run.speed
+  run.advance(10)
+  near(run.speed, finalSpeed)
+})
+
+test('obstacle distance wraps across the course seam and start/finish interval', () => {
+  for (const startDistance of [course.length - 1, 1, -1]) {
+    const run = new Run({ course, startDistance, speed: 10,
+      obstacles: [{ id: 'seam', distance: 0, lane: 3, length: 4 }] })
+    run.advance(Run.stepSeconds)
+    near(run.resistanceSecondsLeft, 0.25)
+    run.advance(100)
+    assert.equal(run.status, 'finished')
+    assert.equal(run.resistanceSecondsLeft, 0)
+    assert.equal(run.speed, 10)
+  }
+})
+
+test('obstacle results are independent of frame intervals, including repeated contacts', () => {
+  const config = { course, speed: 16,
+    obstacles: [0.1, 0.4, 10].map((distance, i) => ({ id: String(i), distance, lane: 3, length: 0.01 })) }
+  const whole = new Run(config)
+  const split = new Run(config)
+  whole.advance(3)
+  for (let i = 0; i < 432; i++) split.advance(1 / 144)
+  near(whole.speed, split.speed)
+  near(whole.distance, split.distance)
+  near(whole.resistanceSecondsLeft, split.resistanceSecondsLeft)
+})
+
+test('curve obstacle intervals use centerline distance without lane correction', () => {
+  for (const direction of ['left', 'right']) {
+    for (const lane of [2, 4]) {
+      const run = new Run({ course: createRectangleCourse(direction), startDistance: 90, speed: 10,
+        obstacles: [{ id: 'curve', distance: 93, lane, length: 0.5 }] })
+      run.moveLane(lane === 2 ? -1 : 1)
+      while (run.resistanceSecondsLeft === 0 && run.distance < 4) run.advance(Run.stepSeconds)
+      assert.ok(run.resistanceSecondsLeft > 0)
+      assert.ok(run.distance >= 2.75 && run.distance < 2.75 + 0.12)
+    }
+  }
+})
+
+test('recovery snaps at 99 percent only without additional resistance', () => {
+  const run = new Run({ course, speed: 10 })
+  run.setObstacleResistance(6)
+  run.advance(Run.stepSeconds)
+  assert.ok(run.speed >= 9.9 && run.speed < 10)
+  run.setObstacleResistance(0)
+  run.advance(Run.stepSeconds)
+  assert.equal(run.speed, 10)
+  run.setObstacleResistance(24)
+  run.advance(0.2)
+  run.setObstacleResistance(0)
+  run.advance(Run.stepSeconds)
+  assert.ok(run.speed < 9.9)
+  run.advance(3)
+  assert.equal(run.speed, 10)
+})
+
+test('invalid obstacle definitions and penalties are rejected', () => {
+  const valid = { id: 'one', distance: 10, lane: 3, length: 2 }
+  for (const invalid of [{ lane: 7 }, { lane: 0.5 }, { length: 0 }, { length: course.length }, { distance: NaN }, { id: '' }]) {
+    assert.throws(() => new Run({ course, speed: 10, obstacles: [{ ...valid, ...invalid }] }))
+  }
+  assert.throws(() => new Run({ course, speed: 10, obstacles: [valid, valid] }))
+  for (const obstaclePenalty of [{ resistance: -1, durationSeconds: 1 }, { resistance: 1, durationSeconds: 0 },
+    { resistance: Infinity, durationSeconds: 1 }, { resistance: 1, durationSeconds: NaN }]) {
+    assert.throws(() => new Run({ course, speed: 10, obstaclePenalty }))
+  }
+})
+
 test('resistance changes current speed and removal recovers toward normal speed', () => {
   const run = new Run({ course, speed: 10, driveAcceleration: 12 })
   run.setObstacleResistance(24)

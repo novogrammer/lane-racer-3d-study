@@ -2,6 +2,7 @@ import { LaneMovement } from './LaneMovement.ts'
 import type { LaneDirection } from './LaneMovement.ts'
 import type { Course } from './Course.ts'
 import { LANE_ANGLES } from './Course.ts'
+import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
 
 export interface RunConfig {
   readonly speed: number
@@ -9,6 +10,8 @@ export interface RunConfig {
   readonly course: Course
   readonly startDistance?: number
   readonly laneMoveSeconds?: number
+  readonly obstacles?: readonly ObstacleConfig[]
+  readonly obstaclePenalty?: ObstaclePenalty
 }
 
 export type RunStatus = 'running' | 'paused' | 'finished'
@@ -19,6 +22,10 @@ export class Run {
   private readonly driveAcceleration: number
   private speedValue: number
   private obstacleResistance = 0
+  private resistanceSecondsValue = 0
+  private readonly obstaclePenalty: ObstaclePenalty
+  private readonly obstacles: { id: string; lane: number; from: number; to: number }[] = []
+  private readonly hitIds = new Set<string>()
   private readonly courseLength: number
   private readonly course: Course
   private readonly startDistance: number
@@ -42,6 +49,27 @@ export class Run {
     this.startDistance = config.startDistance ?? 0
     if (!Number.isFinite(this.startDistance)) throw new Error('Start distance must be finite.')
     this.lanes = new LaneMovement(config.laneMoveSeconds ?? 0.2)
+    this.obstaclePenalty = { ...(config.obstaclePenalty ?? { resistance: 30, durationSeconds: 0.25 }) }
+    if (!Number.isFinite(this.obstaclePenalty.resistance) || this.obstaclePenalty.resistance < 0
+      || !Number.isFinite(this.obstaclePenalty.durationSeconds) || this.obstaclePenalty.durationSeconds <= 0) {
+      throw new Error('Obstacle penalty must have non-negative resistance and positive duration.')
+    }
+    const ids = new Set<string>()
+    for (const obstacle of config.obstacles ?? []) {
+      if (!obstacle.id || ids.has(obstacle.id) || !Number.isFinite(obstacle.distance)
+        || !Number.isInteger(obstacle.lane) || obstacle.lane < 0 || obstacle.lane >= LANE_ANGLES.length
+        || !Number.isFinite(obstacle.length) || obstacle.length <= 0 || obstacle.length >= this.courseLength) {
+        throw new Error('Obstacle must have a unique ID, finite distance, valid lane and length.')
+      }
+      ids.add(obstacle.id)
+      const center = ((obstacle.distance - this.startDistance) % this.courseLength + this.courseLength) % this.courseLength
+      // Include intervals crossing either the start/finish or the course-definition seam.
+      for (const shift of [-this.courseLength, 0, this.courseLength]) {
+        const from = center + shift - obstacle.length / 2
+        const to = center + shift + obstacle.length / 2
+        if (to >= 0 && from <= this.courseLength) this.obstacles.push({ id: obstacle.id, lane: obstacle.lane, from, to })
+      }
+    }
   }
 
   get distance(): number {
@@ -57,6 +85,8 @@ export class Run {
   }
 
   get speed(): number { return this.speedValue }
+  get isSlowed(): boolean { return this.obstacleResistance > 0 || this.speedValue < this.normalSpeed }
+  get resistanceSecondsLeft(): number { return this.resistanceSecondsValue }
 
   /** Additional deceleration; the caller controls when it starts and ends. */
   setObstacleResistance(resistance: number): void {
@@ -64,6 +94,7 @@ export class Run {
       throw new Error('Obstacle resistance must be finite and non-negative.')
     }
     this.obstacleResistance = resistance
+    this.resistanceSecondsValue = 0
   }
 
   get lane(): number { return this.lanes.lane }
@@ -97,14 +128,45 @@ export class Run {
 
     // Explicit Euler: both distance and acceleration use the speed at the start of this step.
     const acceleration = this.driveAcceleration * (1 - (this.speedValue / this.normalSpeed) ** 2)
-      - this.obstacleResistance
-    this.speedValue = Math.max(0, Math.min(this.normalSpeed, this.speedValue + acceleration * seconds))
-    this.lanes.advance(seconds)
+    const resistanceSeconds = this.resistanceSecondsValue > 0 ? Math.min(seconds, this.resistanceSecondsValue) : seconds
+    this.speedValue = Math.max(0, Math.min(this.normalSpeed,
+      this.speedValue + acceleration * seconds - this.obstacleResistance * resistanceSeconds))
+    if (this.resistanceSecondsValue > 0) {
+      this.resistanceSecondsValue = Math.max(0, this.resistanceSecondsValue - seconds)
+      if (this.resistanceSecondsValue < 1e-12) {
+        this.resistanceSecondsValue = 0
+        this.obstacleResistance = 0
+      }
+    }
+    if (this.obstacleResistance === 0 && this.speedValue >= this.normalSpeed * 0.99) this.speedValue = this.normalSpeed
+
+    let sweptDistance = this.distanceValue
+    this.lanes.advance(seconds, (lane, duration, includesEnd) => {
+      const nextDistance = sweptDistance + progressSpeed * duration
+      this.checkContacts(lane, sweptDistance, nextDistance, includesEnd)
+      sweptDistance = nextDistance
+    })
     this.elapsedValue += seconds
     this.distanceValue += progressSpeed * seconds
+    // A hop ending exactly at its midpoint belongs to the destination lane.
+    this.checkContacts(this.lanes.lane, this.distanceValue, this.distanceValue, true)
     if (finishes) {
       this.distanceValue = this.courseLength
       this.statusValue = 'finished'
+    }
+  }
+
+  private checkContacts(lane: number, from: number, to: number, includesEnd: boolean): void {
+    for (const obstacle of this.obstacles) {
+      if (obstacle.lane !== lane || this.hitIds.has(obstacle.id)) continue
+      const overlapFrom = Math.max(from, obstacle.from)
+      const overlapTo = Math.min(to, obstacle.to)
+      if (overlapFrom > overlapTo
+        || (overlapFrom === overlapTo && overlapFrom === to && from < to && !includesEnd)) continue
+      this.hitIds.add(obstacle.id)
+      // Contacts found in this sweep affect speed from the following fixed step.
+      this.obstacleResistance = this.obstaclePenalty.resistance
+      this.resistanceSecondsValue = this.obstaclePenalty.durationSeconds
     }
   }
 

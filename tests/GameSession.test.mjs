@@ -7,6 +7,31 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8)
 
 const createSession = () => new GameSession({ speed: 10, course: createCircleCourse(300) })
 
+test('a new run resets hit IDs, speed and timed resistance after returning to title', () => {
+  const session = new GameSession({ speed: 10, course: createCircleCourse(300),
+    obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
+  session.setReady()
+  session.begin()
+  session.advance(0.2)
+  const firstSpeed = session.speed
+  assert.ok(firstSpeed < 10)
+  assert.equal(session.isSlowed, true)
+  session.setEnvironment(false, false)
+  session.advance(100)
+  near(session.speed, firstSpeed)
+  assert.equal(session.isSlowed, true)
+  session.setEnvironment(true, false)
+  session.resume()
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  session.returnToTitle()
+  near(session.speed, 10)
+  assert.equal(session.isSlowed, false)
+  session.begin()
+  session.advance(0.2)
+  near(session.speed, firstSpeed)
+})
+
 test('title waits for initialization and an explicit start; the completed run returns to title', () => {
   const session = createSession()
   session.advance(100)

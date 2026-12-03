@@ -16,7 +16,8 @@ export class PlayerView {
     )
   }
 
-  update(position: CoursePoint, frame: CourseFrame, angle: number): void {
+  update(position: CoursePoint, frame: CourseFrame, angle: number, slowed = false): void {
+    this.object.material.color.setHex(slowed ? 0xffffff : 0xffb74b)
     this.object.position.set(position.x, position.y, position.z)
     this.forward.set(frame.tangentX, 0, frame.tangentZ)
     this.up.set(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)
