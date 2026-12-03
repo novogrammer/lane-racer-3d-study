@@ -1,25 +1,53 @@
-export interface RunState {
-  distance: number
-  elapsed: number
-  status: 'running' | 'paused' | 'finished'
+export interface RunConfig {
+  readonly speed: number
+  readonly courseLength: number
 }
 
-export function createRun(): RunState {
-  return { distance: 0, elapsed: 0, status: 'running' }
-}
+export type RunStatus = 'running' | 'paused' | 'finished'
 
-/** Clamp the final step to the finish line, preserving its exact crossing time. */
-export function advanceRun(state: RunState, delta: number, speed: number, courseLength: number): void {
-  if (state.status !== 'running' || delta <= 0) return
-  if (![delta, speed, courseLength].every(Number.isFinite) || speed <= 0 || courseLength <= 0) {
-    throw new Error('Invalid run update.')
+export class Run {
+  private readonly speed: number
+  private readonly courseLength: number
+  private distanceValue = 0
+  private elapsedValue = 0
+  private statusValue: RunStatus = 'running'
+
+  constructor(config: RunConfig) {
+    const { speed, courseLength } = config
+    if (![speed, courseLength].every(Number.isFinite) || speed <= 0 || courseLength <= 0) {
+      throw new Error('Run speed and course length must be finite and positive.')
+    }
+    this.speed = speed
+    this.courseLength = courseLength
   }
-  const timeToFinish = Math.max(0, courseLength - state.distance) / speed
-  const step = Math.min(delta, timeToFinish)
-  state.elapsed += step
-  state.distance += step * speed
-  if (delta >= timeToFinish) {
-    state.distance = courseLength
-    state.status = 'finished'
+
+  get distance(): number {
+    return this.distanceValue
+  }
+
+  get elapsed(): number {
+    return this.elapsedValue
+  }
+
+  get status(): RunStatus {
+    return this.statusValue
+  }
+
+  /** Clamp the final step to the finish line, preserving its exact crossing time. */
+  advance(delta: number): void {
+    if (this.statusValue !== 'running' || delta <= 0) return
+    if (!Number.isFinite(delta)) throw new Error('Run delta must be finite.')
+    const timeToFinish = Math.max(0, this.courseLength - this.distanceValue) / this.speed
+    const step = Math.min(delta, timeToFinish)
+    this.elapsedValue += step
+    this.distanceValue += step * this.speed
+    if (delta >= timeToFinish) {
+      this.distanceValue = this.courseLength
+      this.statusValue = 'finished'
+    }
+  }
+
+  pause(): void {
+    if (this.statusValue === 'running') this.statusValue = 'paused'
   }
 }
