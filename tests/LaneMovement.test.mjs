@@ -91,3 +91,14 @@ test('large and subdivided time steps reach the same position', () => {
   assert.equal(small.lane, large.lane)
   assert.throws(() => new LaneMovement(0))
 })
+
+test('floating point rounding at an arrival does not leave a zero-time pending hop', () => {
+  const movement = new LaneMovement(0.2)
+  movement.move(1)
+  movement.advance(0.2 - Number.EPSILON / 8)
+  movement.advance(Number.EPSILON / 10)
+  near(movement.angle, Math.PI / 6)
+  movement.move(-1)
+  movement.advance(0.2)
+  near(movement.angle, 0)
+})

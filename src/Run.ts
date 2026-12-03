@@ -1,29 +1,37 @@
 import { LaneMovement } from './LaneMovement.ts'
 import type { LaneDirection } from './LaneMovement.ts'
+import type { Course } from './Course.ts'
+import { LANE_ANGLES } from './Course.ts'
 
 export interface RunConfig {
   readonly speed: number
-  readonly courseLength: number
+  readonly course: Course
+  readonly startDistance?: number
   readonly laneMoveSeconds?: number
 }
 
 export type RunStatus = 'running' | 'paused' | 'finished'
 
 export class Run {
+  static readonly stepSeconds = 1 / 120
   private readonly speed: number
   private readonly courseLength: number
+  private readonly course: Course
+  private readonly startDistance: number
+  private pendingTime = 0
   private readonly lanes: LaneMovement
   private distanceValue = 0
   private elapsedValue = 0
   private statusValue: RunStatus = 'running'
 
   constructor(config: RunConfig) {
-    const { speed, courseLength } = config
-    if (![speed, courseLength].every(Number.isFinite) || speed <= 0 || courseLength <= 0) {
-      throw new Error('Run speed and course length must be finite and positive.')
-    }
+    const { speed, course } = config
+    if (!Number.isFinite(speed) || speed <= 0) throw new Error('Run speed must be finite and positive.')
     this.speed = speed
-    this.courseLength = courseLength
+    this.course = course
+    this.courseLength = course.length
+    this.startDistance = config.startDistance ?? 0
+    if (!Number.isFinite(this.startDistance)) throw new Error('Start distance must be finite.')
     this.lanes = new LaneMovement(config.laneMoveSeconds ?? 0.2)
   }
 
@@ -47,16 +55,31 @@ export class Run {
     if (this.statusValue === 'running') this.lanes.move(direction)
   }
 
-  /** Clamp the final step to the finish line, preserving its exact crossing time. */
+  /** Keep fractional active time for the next 120 Hz simulation step. */
   advance(delta: number): void {
     if (this.statusValue !== 'running' || delta <= 0) return
     if (!Number.isFinite(delta)) throw new Error('Run delta must be finite.')
-    const timeToFinish = Math.max(0, this.courseLength - this.distanceValue) / this.speed
-    const step = Math.min(delta, timeToFinish)
-    this.lanes.advance(step)
-    this.elapsedValue += step
-    this.distanceValue += step * this.speed
-    if (delta >= timeToFinish) {
+    this.pendingTime += delta
+    while (this.pendingTime + 1e-12 >= Run.stepSeconds && this.statusValue === 'running') {
+      this.advanceStep()
+      this.pendingTime = Math.max(0, this.pendingTime - Run.stepSeconds)
+    }
+    if (this.distanceValue === this.courseLength) this.pendingTime = 0
+  }
+
+  private advanceStep(): void {
+    const location = this.course.locate(this.startDistance + this.distanceValue)
+    const curvature = this.course.sections[location.sectionIndex].curvature
+    const offset = this.course.config.pipeRadius * Math.sin(LANE_ANGLES[this.lanes.lane])
+    const progressSpeed = this.speed / (1 - curvature * offset)
+    const distanceLeft = Math.max(0, this.courseLength - this.distanceValue)
+    const finishes = progressSpeed * Run.stepSeconds >= distanceLeft
+    const seconds = finishes ? distanceLeft / progressSpeed : Run.stepSeconds
+
+    this.lanes.advance(seconds)
+    this.elapsedValue += seconds
+    this.distanceValue += progressSpeed * seconds
+    if (finishes) {
       this.distanceValue = this.courseLength
       this.statusValue = 'finished'
     }

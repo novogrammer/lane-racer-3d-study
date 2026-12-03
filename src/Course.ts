@@ -35,6 +35,11 @@ export interface CourseFrame {
   rightZ: number
 }
 
+export interface CourseLocation {
+  readonly sectionIndex: number
+  readonly offset: number
+}
+
 export interface CoursePoint {
   x: number
   y: number
@@ -99,11 +104,19 @@ export class Course {
     this.length = distance
   }
 
+  locate(distance: number): CourseLocation {
+    if (!Number.isFinite(distance)) throw new Error('Course distance must be finite.')
+    const remainder = distance % this.length
+    const normalized = remainder < 0 ? remainder + this.length : remainder
+    const wrapped = normalized === this.length ? 0 : normalized
+    const sectionIndex = this.sections.findIndex(item => wrapped < item.startDistance + item.length)
+    return { sectionIndex, offset: wrapped - this.sections[sectionIndex].startDistance }
+  }
+
   /** The centerline is at the cross-section center; its bottom is at world y=0. */
   sample(distance: number): CourseFrame {
-    const wrapped = ((distance % this.length) + this.length) % this.length
-    const section = this.sections.find(item => wrapped < item.startDistance + item.length)!
-    const localDistance = wrapped - section.startDistance
+    const { sectionIndex, offset: localDistance } = this.locate(distance)
+    const section = this.sections[sectionIndex]
     const heading = section.heading + section.curvature * localDistance
     let x = section.x
     let z = section.z

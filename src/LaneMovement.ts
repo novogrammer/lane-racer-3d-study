@@ -15,7 +15,7 @@ export class LaneMovement {
   get targetLane(): number { return this.targetLaneValue }
 
   get lane(): number {
-    return this.arrivalLane !== undefined && this.elapsed >= this.moveSeconds / 2
+    return this.arrivalLane !== undefined && this.elapsed + 1e-12 >= this.moveSeconds / 2
       ? this.arrivalLane : this.settledLane
   }
 
@@ -41,7 +41,7 @@ export class LaneMovement {
       const step = Math.min(remaining, needed)
       this.elapsed += step
       remaining -= step
-      if (step < needed) break
+      if (this.elapsed < this.moveSeconds) break
       this.settledLane = this.arrivalLane
       this.arrivalLane = undefined
       this.elapsed = 0

@@ -56,7 +56,8 @@ export class GameApp {
     this.course = new Course(settings.course)
     this.session = new GameSession({
       speed: this.course.length / settings.lapSeconds,
-      courseLength: this.course.length,
+      course: this.course,
+      startDistance: settings.startDistance,
       laneMoveSeconds: settings.laneMoveSeconds,
     })
     this.courseView = new CourseView(this.course)

@@ -3,12 +3,13 @@ import { test } from 'node:test'
 import { Window } from 'happy-dom'
 import { GameSession } from '../src/GameSession.ts'
 import { GameUI } from '../src/GameUI.ts'
+import { createCircleCourse } from './fixtures/Courses.mjs'
 
 function mount() {
   const window = new Window()
   const container = window.document.createElement('div')
   window.document.body.append(container)
-  const session = new GameSession({ speed: 10, courseLength: 300 })
+  const session = new GameSession({ speed: 10, course: createCircleCourse(300) })
   const ui = new GameUI(container, {
     start: () => { session.begin(); ui.render(session) },
     pause: () => { session.pause(); ui.render(session) },
@@ -98,7 +99,7 @@ test('portrait notice blocks controls and recovery waits for the resume button',
   assert.equal(session.phase, 'paused')
   find('[data-action="resume"]').click()
   assert.equal(session.phase, 'running')
-  assert.equal(session.elapsed, 3)
+  assert.ok(Math.abs(session.elapsed - 3) < 1e-8)
 })
 
 test('disposing UI removes its DOM and delegated input listeners', async t => {

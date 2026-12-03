@@ -37,6 +37,9 @@ test('four straights and quarter circles close with continuous position and tang
   const wrapped = course.sample(course.length - 10)
   near(negative.x, wrapped.x)
   near(negative.z, wrapped.z)
+  const almostZero = course.sample(-Number.EPSILON)
+  near(almostZero.x, 0)
+  near(almostZero.z, 0)
 })
 
 test('seven lane positions lie on a semicircle, with the middle at the bottom', () => {

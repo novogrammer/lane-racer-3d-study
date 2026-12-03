@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { GameSession } from '../src/GameSession.ts'
+import { createCircleCourse } from './fixtures/Courses.mjs'
 
-const createSession = () => new GameSession({ speed: 10, courseLength: 300 })
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8)
+
+const createSession = () => new GameSession({ speed: 10, course: createCircleCourse(300) })
 
 test('title waits for initialization and an explicit start; the completed run returns to title', () => {
   const session = createSession()
@@ -14,7 +17,7 @@ test('title waits for initialization and an explicit start; the completed run re
   assert.equal(session.begin(), true)
   session.advance(31)
   assert.equal(session.phase, 'result')
-  assert.equal(session.elapsed, 30)
+  near(session.elapsed, 30)
   assert.equal(session.distance, 300)
   assert.equal(session.begin(), false)
   assert.equal(session.resume(), false)
@@ -36,12 +39,12 @@ test('manual pause excludes time and distance until explicit resume', () => {
   session.advance(600)
   session.returnToTitle()
   assert.equal(session.phase, 'paused')
-  assert.equal(session.elapsed, 4)
-  assert.equal(session.distance, 40)
+  near(session.elapsed, 4)
+  near(session.distance, 40)
   assert.equal(session.resume(), true)
   session.advance(26)
   assert.equal(session.phase, 'result')
-  assert.equal(session.elapsed, 30)
+  near(session.elapsed, 30)
 })
 
 test('environmental pause cannot resume while hidden or portrait and never resumes automatically', () => {
@@ -62,7 +65,7 @@ test('environmental pause cannot resume while hidden or portrait and never resum
   assert.equal(session.resume(), false)
   session.setEnvironment(true, false)
   assert.equal(session.phase, 'paused')
-  assert.equal(session.elapsed, 2)
+  near(session.elapsed, 2)
   assert.equal(session.resume(), true)
 })
 
@@ -82,7 +85,7 @@ test('lane input is gated by play state, freezes on interruption and resets on t
   assert.equal(session.targetLane, 4)
   session.setEnvironment(true, false)
   session.resume()
-  session.advance(30)
+  session.advance(100)
   assert.equal(session.phase, 'result')
   session.moveLane(-1)
   assert.equal(session.targetLane, 4)
