@@ -27,8 +27,6 @@ export class GameUI {
   private readonly rightButton: HTMLButtonElement
   private readonly window: Window
   private readonly heldKeys = new Set<string>()
-  private focusKey = ''
-  private focusTarget: HTMLElement | undefined
   private session: GameSession | undefined
   private disposed = false
 
@@ -109,15 +107,9 @@ export class GameUI {
     this.titleButton.disabled = portrait || phase !== 'result'
     this.orientationScreen.hidden = !portrait
 
-    const key = `${phase}:${portrait}:${canPlay}`
-    if (key !== this.focusKey) {
-      this.focusKey = key
-      this.focusTarget = portrait ? this.orientationScreen
-        : phase === 'title' && canPlay ? this.startButton
-        : phase === 'paused' && canPlay ? this.resumeButton
-        : phase === 'result' ? this.titleButton : undefined
-      if (this.focusTarget) this.focusTarget.focus({ preventScroll: true })
-      else if (phase === 'running') this.pauseButton.focus({ preventScroll: true })
+    const active = this.root.ownerDocument.activeElement as HTMLElement | null
+    if (active && this.root.contains(active) && active.closest('[hidden], [inert], :disabled')) {
+      active.blur()
     }
   }
 
@@ -138,6 +130,7 @@ export class GameUI {
     const button = target?.closest<HTMLButtonElement>('button[data-action]')
     const session = this.session
     if (!button || button.disabled || !session || session.portrait) return
+    button.blur()
     switch (button.dataset.action) {
       case 'start': if (session.phase === 'title' && session.canPlay) this.actions.start(); break
       case 'pause': if (session.phase === 'running' && session.canPlay) this.actions.pause(); break
@@ -153,9 +146,6 @@ export class GameUI {
     if ((action === 'left' || action === 'right') && (event.key === 'Enter' || event.key === ' ') && event.repeat) {
       event.preventDefault()
     }
-    if (event.key !== 'Tab' || !this.focusTarget) return
-    event.preventDefault()
-    this.focusTarget.focus({ preventScroll: true })
   }
 
   private readonly handleLaneKeydown = (event: KeyboardEvent): void => {
@@ -164,6 +154,8 @@ export class GameUI {
     if (event.repeat || this.heldKeys.has(event.key)) return
     this.heldKeys.add(event.key)
     if (this.session?.phase !== 'running' || !this.session.canPlay) return
+    const active = this.root.ownerDocument.activeElement as HTMLElement | null
+    if (active?.matches('button') && this.root.contains(active)) active.blur()
     this.actions.move(event.key === 'ArrowLeft' ? -1 : 1)
   }
 
