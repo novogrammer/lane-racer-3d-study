@@ -1,5 +1,6 @@
 import {
   BufferGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   Line,
@@ -49,7 +50,7 @@ export function createCourseView(course: Course): Group {
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   geometry.setIndex(indices)
   geometry.computeBoundingSphere()
-  group.add(new Mesh(geometry, new MeshLambertMaterial({ color: 0x7398a5 })))
+  group.add(new Mesh(geometry, new MeshLambertMaterial({ color: 0x7398a5, side: DoubleSide })))
 
   const laneMaterial = new LineBasicMaterial({ color: 0xc9e0e5 })
   for (const angle of LANE_ANGLES) {
