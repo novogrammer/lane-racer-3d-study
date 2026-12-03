@@ -4,7 +4,19 @@ import { Group } from 'three/webgpu'
 import { Course } from '../src/Course.ts'
 import { CourseView } from '../src/CourseView.ts'
 
-const course = new Course({ straightLengths: [80, 55], turnRadius: 32, pipeRadius: 7 })
+const course = new Course({
+  pipeRadius: 7,
+  segments: [
+    { type: 'straight', length: 80 },
+    { type: 'turn', direction: 'right', radius: 32 },
+    { type: 'straight', length: 55 },
+    { type: 'turn', direction: 'right', radius: 32 },
+    { type: 'straight', length: 80 },
+    { type: 'turn', direction: 'right', radius: 32 },
+    { type: 'straight', length: 55 },
+    { type: 'turn', direction: 'right', radius: 32 },
+  ],
+})
 
 test('course mesh faces inward and has a matching closed seam', () => {
   const view = new CourseView(course)

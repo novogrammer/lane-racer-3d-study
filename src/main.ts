@@ -1,9 +1,23 @@
 import './style.scss'
 import { GameApp } from './GameApp.ts'
+import type { GameSettings } from './GameApp.ts'
 
 // Prototype values; these are tuning parameters, not final game specifications.
-const settings = {
-  course: { straightLengths: [80, 55] as const, turnRadius: 32, pipeRadius: 7 },
+const settings: GameSettings = {
+  course: {
+    pipeRadius: 7,
+    segments: [
+      { type: 'straight', length: 80 },
+      { type: 'turn', direction: 'right', radius: 32 },
+      { type: 'straight', length: 55 },
+      { type: 'turn', direction: 'right', radius: 32 },
+      { type: 'straight', length: 80 },
+      { type: 'turn', direction: 'right', radius: 32 },
+      { type: 'straight', length: 55 },
+      { type: 'turn', direction: 'right', radius: 32 },
+    ],
+  },
+  startDistance: 40,
   lapSeconds: 30,
   playerSize: 1.2,
   camera: { verticalFov: 60, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 },

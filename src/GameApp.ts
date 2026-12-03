@@ -14,6 +14,7 @@ import { Run } from './Run.ts'
 
 export interface GameSettings {
   course: CourseConfig
+  startDistance: number
   lapSeconds: number
   playerSize: number
   camera: {
@@ -115,8 +116,8 @@ export class GameApp {
   }
 
   private updateView(): void {
-    const { course, playerSize, camera: cameraSettings } = this.settings
-    const distance = course.straightLengths[0] / 2 + this.run.distance
+    const { startDistance, playerSize, camera: cameraSettings } = this.settings
+    const distance = startDistance + this.run.distance
     const position = this.course.pointAt(distance, 0, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
     this.playerView.update(position, frame)
