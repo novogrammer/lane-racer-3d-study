@@ -1,0 +1,64 @@
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  Line,
+  LineBasicMaterial,
+  Mesh,
+  MeshLambertMaterial,
+  Vector3,
+} from 'three/webgpu'
+import { LANE_ANGLES, pointOnCourse, sampleCourse } from './course.ts'
+import type { Course } from './course.ts'
+
+export function createCourseView(course: Course): Group {
+  const group = new Group()
+  // Include every section boundary, so straight/arc junctions have identical rings.
+  const distances: number[] = []
+  for (const section of course.sections) {
+    const subdivisions = Math.ceil(section.length / 1.5)
+    for (let i = 0; i < subdivisions; i++) {
+      distances.push(section.startDistance + section.length * i / subdivisions)
+    }
+  }
+  distances.push(course.length)
+
+  const radialSegments = 36
+  const positions: number[] = []
+  const normals: number[] = []
+  const indices: number[] = []
+  for (const distance of distances) {
+    const frame = sampleCourse(course, distance)
+    for (let j = 0; j <= radialSegments; j++) {
+      const angle = -Math.PI / 2 + Math.PI * j / radialSegments
+      const point = pointOnCourse(course, distance, angle)
+      positions.push(point.x, point.y, point.z)
+      normals.push(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)
+    }
+  }
+  const stride = radialSegments + 1
+  for (let i = 0; i < distances.length - 1; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * stride + j
+      const b = a + stride
+      indices.push(a, a + 1, b, a + 1, b + 1, b)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  geometry.setIndex(indices)
+  geometry.computeBoundingSphere()
+  group.add(new Mesh(geometry, new MeshLambertMaterial({ color: 0x7398a5 })))
+
+  const laneMaterial = new LineBasicMaterial({ color: 0xc9e0e5 })
+  for (const angle of LANE_ANGLES) {
+    const points = distances.map(distance => {
+      const point = pointOnCourse(course, distance, angle, 0.025)
+      return new Vector3(point.x, point.y, point.z)
+    })
+    group.add(new Line(new BufferGeometry().setFromPoints(points), laneMaterial))
+  }
+
+  return group
+}
