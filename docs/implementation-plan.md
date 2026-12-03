@@ -310,6 +310,8 @@ camera.up      = U
 
 クラスを定義するファイル名はクラス名に合わせる（例：`Course.ts`、`GameApp.ts`）。起動処理の`main.ts`はそのままとする。
 
+テストも対象クラスごとに分け、`tests/Course.test.mjs`、`tests/CourseView.test.mjs`、`tests/PlayerView.test.mjs`、`tests/Run.test.mjs`のように対象クラス名へ揃える。
+
 `dispose()`が必要な描画リソースと監視・イベントのライフサイクルはクラスで管理する。生成したクラスが解放の責任を持ち、外部でシーングラフを走査して各リソースを破棄する構成は使わない。
 
 - `CourseView.dispose()`：自身が生成したジオメトリ、コースのマテリアル、共有するレーン線のマテリアルを一度ずつ解放し、表示オブジェクトを親から外す。
