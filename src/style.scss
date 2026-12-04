@@ -21,6 +21,28 @@ canvas {
   display: block;
 }
 
+.repository-link {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 2;
+  display: none;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  color: #fffaf0;
+  font: 900 14px 'Noto Sans JP', sans-serif;
+  text-underline-offset: 3px;
+
+  &:focus-visible {
+    outline: 2px solid #ffb74b;
+    outline-offset: 2px;
+  }
+}
+
+#app:has(.game-title:not([hidden]):not([inert])) .repository-link {
+  display: block;
+}
+
 .game-ui {
   --ui-ink: #fffaf0;
   --ui-accent: #ffb74b;
