@@ -9,13 +9,24 @@ const settings: GameSettings = {
   course: {
     pipeRadius: 7,
     segments: [
-      { type: 'straight', length: 80 },
+      // メインストレート
+      { type: 'straight', length: 160 },
+
+      // 右側の折り返し
       { type: 'turn', direction: 'right', radius: 32 },
-      { type: 'straight', length: 55 },
+      { type: 'straight', length: 24 },
       { type: 'turn', direction: 'right', radius: 32 },
-      { type: 'straight', length: 80 },
       { type: 'turn', direction: 'right', radius: 32 },
-      { type: 'straight', length: 55 },
+
+      // くぼみへ入り、短いバックストレートへ
+      { type: 'turn', direction: 'left', radius: 32 },
+      { type: 'straight', length: 32 },
+      { type: 'turn', direction: 'left', radius: 32 },
+
+      // 左側の折り返しからメインへ戻る
+      { type: 'turn', direction: 'right', radius: 32 },
+      { type: 'turn', direction: 'right', radius: 32 },
+      { type: 'straight', length: 24 },
       { type: 'turn', direction: 'right', radius: 32 },
     ],
   },
@@ -27,9 +38,9 @@ const settings: GameSettings = {
   playerSize: 1.2,
   obstacles: [
     // Fixed travel distances from the start, across both straights and curves.
-    20, 60, 100, 140,
-    167, 187, 207, 227, 247, 267, 287, 307,
-    322, 334, 346, 358, 370, 382, 394, 406, 418, 430, 442, 454,
+    27, 82, 136, 191,
+    228, 255, 282, 309, 337, 364, 391, 418,
+    439, 455, 472, 488, 504, 521, 537, 553, 570, 586, 603, 619,
   ].map((distance, index) => ({
     id: `obstacle-${index + 1}`,
     distance: startDistance + distance,
