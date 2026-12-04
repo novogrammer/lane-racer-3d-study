@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera } from 'three/webgpu'
+import { PerspectiveCamera, PointLight } from 'three/webgpu'
 import { CourseLighting } from '../src/CourseLighting.ts'
 import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
@@ -23,6 +23,7 @@ function createView(config = {}) {
       camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
     lighting: new CourseLighting(course),
+    followLight: new PointLight(0xffffff, 100, 40, 2),
     playerView: { update() {} },
   })
   return { app, session }
@@ -45,6 +46,8 @@ test('course lighting selects fixtures by view distance through lane changes, pa
     app.updateView()
     const distance = (90 + session.viewDistance) % app.course.length
     const rear = Math.floor(distance / app.lighting.spacing)
+    const center = app.course.sample(90 + session.viewDistance)
+    assert.deepEqual(app.followLight.position.toArray(), [center.x, center.y, center.z])
     assert.equal(app.lighting.lights.length, 4)
     app.lighting.lights.forEach((light, index) => {
       const fixture = (rear + index) % app.lighting.fixtures.count
@@ -52,7 +55,7 @@ test('course lighting selects fixtures by view distance through lane changes, pa
       assert.deepEqual(light.position.toArray(), [frame.x, frame.y + 7 - 1, frame.z])
     })
   }
-  const positions = () => app.lighting.lights.map(light => light.position.toArray())
+  const positions = () => [...app.lighting.lights, app.followLight].map(light => light.position.toArray())
   assertSelected()
   const startPositions = positions()
   session.setReady()
@@ -75,6 +78,7 @@ test('course lighting selects fixtures by view distance through lane changes, pa
   assertSelected()
   assert.deepEqual(positions(), startPositions)
   app.lighting.dispose()
+  app.followLight.dispose()
 })
 
 test('a standing start keeps countdown FOV at 60, widens with acceleration and resets to 60 on title return', () => {
