@@ -68,11 +68,12 @@ export class GameApp {
       startDistance: settings.startDistance,
       laneMoveSeconds: settings.laneMoveSeconds,
       obstacles: settings.obstacles,
+      randomizeObstacleLanes: true,
       obstaclePenalty: settings.obstaclePenalty,
     })
     this.courseView = new CourseView(this.course)
     this.playerView = new PlayerView(settings.playerSize)
-    this.obstacleView = new ObstacleView(this.course, settings.obstacles, settings.obstacleSize)
+    this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.verticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
     this.light.position.set(20, 40, -15)
@@ -80,7 +81,10 @@ export class GameApp {
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
     this.ui = new GameUI(container, {
       start: () => {
-        if (this.session.begin()) this.previousTime = performance.now()
+        if (this.session.begin()) {
+          this.obstacleView.update(this.session.obstacles)
+          this.previousTime = performance.now()
+        }
         this.refresh()
       },
       pause: () => {

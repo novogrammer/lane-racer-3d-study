@@ -45,3 +45,19 @@ test('obstacle view disposes shared geometry and material once and detaches its 
   assert.equal(parent.children.length, 0)
   assert.equal(view.object.children.length, 0)
 })
+
+test('rerolling lanes replaces displayed obstacles while reusing shared resources', () => {
+  const course = createRectangleCourse()
+  const obstacle = { id: 'one', distance: 65, lane: 3, length: 2 }
+  const view = new ObstacleView(course, [obstacle], 2)
+  const oldMesh = view.object.children[0]
+  view.update([{ ...obstacle, lane: 6 }])
+  assert.equal(view.object.children.length, 1)
+  const mesh = view.object.children[0]
+  assert.equal(oldMesh.parent, null)
+  assert.equal(mesh.geometry, oldMesh.geometry)
+  assert.equal(mesh.material, oldMesh.material)
+  const position = course.pointAt(65, LANE_ANGLES[6], 1.03)
+  assert.deepEqual(mesh.position.toArray(), [position.x, position.y, position.z])
+  view.dispose()
+})

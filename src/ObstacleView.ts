@@ -8,8 +8,18 @@ export class ObstacleView {
   private readonly geometry = new BoxGeometry(1, 1, 1)
   private readonly material = new MeshLambertMaterial({ color: 0xe85d65 })
   private disposed = false
+  private readonly course: Course
+  private readonly size: number
 
   constructor(course: Course, obstacles: readonly ObstacleConfig[], size: number) {
+    this.course = course
+    this.size = size
+    this.update(obstacles)
+  }
+
+  update(obstacles: readonly ObstacleConfig[]): void {
+    const { course, size } = this
+    this.object.clear()
     const forward = new Vector3()
     const up = new Vector3()
     const right = new Vector3()

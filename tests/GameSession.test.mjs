@@ -7,6 +7,49 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8)
 
 const createSession = () => new GameSession({ speed: 10, course: createCircleCourse(300) })
 
+test('lanes randomize once at start, stay fixed through pause, and reroll on the next run', () => {
+  const obstacles = Array.from({ length: 12 }, (_, i) => ({ id: String(i), distance: 10 + i * 20, lane: 3, length: 2 }))
+  let draws = 0
+  const session = new GameSession({ course: createCircleCourse(300), speed: 10, obstacles,
+    randomizeObstacleLanes: true }, () => ((draws++ % 7) + 0.5) / 7)
+  assert.equal(session.begin(), false)
+  assert.equal(draws, 0)
+  session.setReady()
+  session.begin()
+  const first = session.obstacles
+  assert.equal(draws, 12)
+  assert.deepEqual(first.map(obstacle => obstacle.lane), [0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4])
+  assert.deepEqual(first.map(({ lane, ...placement }) => placement), obstacles.map(({ lane, ...placement }) => placement))
+  assert.ok(obstacles.every(obstacle => obstacle.lane === 3))
+  session.begin()
+  session.advance(0.5)
+  session.setEnvironment(false, false)
+  session.advance(100)
+  session.setEnvironment(true, false)
+  session.resume()
+  assert.equal(session.obstacles, first)
+  assert.equal(draws, 12)
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  session.returnToTitle()
+  assert.equal(session.obstacles, first)
+  assert.equal(draws, 12)
+  session.begin()
+  assert.equal(draws, 24)
+  assert.notDeepEqual(session.obstacles.map(obstacle => obstacle.lane), first.map(obstacle => obstacle.lane))
+})
+
+test('collision uses the randomized lane exposed to the view', () => {
+  const session = new GameSession({ course: createCircleCourse(300), speed: 10,
+    obstacles: [{ id: 'one', distance: 1, lane: 0, length: 1 }], randomizeObstacleLanes: true }, () => 4.5 / 7)
+  session.setReady()
+  session.begin()
+  assert.equal(session.obstacles[0].lane, 4)
+  session.moveLane(1)
+  session.advance(0.2)
+  assert.equal(session.isSlowed, true)
+})
+
 test('a new run resets hit IDs, speed and timed resistance after returning to title', () => {
   const session = new GameSession({ speed: 10, course: createCircleCourse(300),
     obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
