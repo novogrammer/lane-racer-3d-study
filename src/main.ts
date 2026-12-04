@@ -38,7 +38,7 @@ const settings: GameSettings = {
     { id: 'straight-4-b', distance: 408, lane: 3, length: 2 },
   ],
   obstacleSize: 2,
-  obstaclePenalty: { resistance: 30, durationSeconds: 0.25 },
+  obstaclePenalty: { resistance: 50, durationSeconds: 0.35 },
   camera: { verticalFov: 60, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 },
 }
 
