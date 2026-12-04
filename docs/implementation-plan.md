@@ -9,6 +9,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | ファイル | 責務 |
 | --- | --- |
 | `src/Course.ts` | `Course`が設定・区間・全長を保持し、`locate(distance)`で区間位置、`sample(distance)`と`pointAt(distance, angle, inwardOffset)`で中心線と断面位置を計算 |
+| `src/CourseLighting.ts` | `CourseLighting`が天井の発光器具と4灯のPointLightを所有し、表示用進行位置から後方1灯・前方3灯を選択 |
 | `src/CourseView.ts` | `CourseView`がハーフパイプ／チューブの表示メッシュ、下半分7本のレーン位置ガイドとその描画リソースを所有 |
 | `src/Obstacle.ts` | 障害物のID・中心線上の配置距離・レーン・判定長と、追加抵抗の設定型 |
 | `src/ObstacleView.ts` | `ObstacleView`が障害物のCube群と共有ジオメトリ・マテリアルを所有し、`update()`で抽選結果を反映、`dispose()`で解放 |
@@ -65,7 +66,18 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 コース表面は`three/webgpu`の`MeshStandardMaterial`を使用する。`CourseView`が所有し、色`0x7398a5`・roughness 0.6・metalness 0を一様な調整用仮値とする。画像テクスチャやワールド座標の模様は追加せず、既存のレーン線は独立した`LineBasicMaterial`で描画する。ツヤや明るさの体感はブラウザー確認の依頼時に検証する。
 
-`GameApp`は白色`0xffffff`、各光源の強さ100、到達距離80、減衰2を仮値とするPointLightを2個所有する。`updateView()`で`course.sample(startDistance + session.viewDistance)`から断面中心と右方向ベクトルを取得し、中心から右方向へ`-pipeRadius / 3`、`+pipeRadius / 3`の位置に配置する。これが水平な壁間の直径を3等分する2点となり、高さは断面中心と同じになる。自機のレーン角度や表面からの浮き量、カメラの注視点オフセットは使わない。タイトル・カウントダウン・一時停止では位置を維持し、走行中とゴール後の減速中は表示用の進行位置へ追従する。タイトル復帰時は開始位置の2点へ戻す。生成時にも表示位置を更新する。既存のHemisphereLight（上側`0xffffff`、下側`0x4b6570`、強さ2）を併用し、シャドウ・環境マップは設定しない。2個のライトは終了時にそれぞれ解放する。
+### コース固定照明（実装済み）
+
+- チューブ天井の照明器具をコース中心線の距離に沿って等間隔で配置する。間隔約40・現コース16灯を目安とし、閉路の継ぎ目も考慮する。半径0.5の`SphereGeometry`（経度16・緯度12分割）を発光マテリアルで表示する。
+- PointLightの位置は球体の各器具の中心から1下に固定する。器具の発光表示と、周囲を照らすPointLightの対象選択を分ける。
+- 表示用の進行位置`startDistance + session.viewDistance`から、中心線上で直近の後方1灯と前方3灯を選ぶ。始点・終点は循環する並びとして扱う。PointLightは4個を使い回し、対象外の器具について照明計算を行わない。器具と同じ進行位置になった時点で後方側に含める。
+- 照明間の進行率`p = (周回内の進行位置 - 後方器具の距離) / 実間隔`を0〜1に制限し、後方から順に強さを`基準値 × [1 - p, 1, 1, p]`とする。照明間隔全体で線形にフェードし、時間ベースの更新や追加のPointLightは使わない。通過時には対象を切り替え、0％になった後方の分を0％の新しい最前方へ割り当てる。位置は器具の下に固定し、距離減衰はPointLightの通常の設定で扱う。
+- ゴール後は表示用の進行位置に追従し、停止・一時停止時は対象と強さを維持する。タイトル復帰時は開始位置で対象と強さを更新する。
+- HemisphereLightは維持する。シャドウ・環境マップは追加しない。調整用仮値は白色`0xffffff`、基準の強さ100、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。PointLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
+
+`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のPointLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。`src/main.ts`の`settings.lighting`から配置間隔・強さ・到達距離・減衰を調整できる。
+
+自動テストで球形状と天井面への中心配置、等間隔配置、切り替え前の位置維持、進行率に応じた強さと停止時の維持、通過時と周回の継ぎ目での光源ごとの強さの連続性、ゴール後・一時停止・タイトル復帰の追従、リソース解放を確認する。ブラウザーでの見た目・実機での負荷は未確認。
 
 参考：[TubeGeometry公式API](https://threejs.org/docs/pages/TubeGeometry.html)。
 

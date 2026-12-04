@@ -6,6 +6,7 @@ import type { GameSettings } from './GameApp.ts'
 const startDistance = 40
 const settings: GameSettings = {
   courseShape: 'tube',
+  lighting: { spacing: 40, intensity: 100, distance: 40, decay: 2 },
   course: {
     pipeRadius: 7,
     segments: [

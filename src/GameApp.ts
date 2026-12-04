@@ -1,6 +1,5 @@
 import {
   Color,
-  PointLight,
   HemisphereLight,
   PerspectiveCamera,
   Scene,
@@ -8,6 +7,8 @@ import {
 } from 'three/webgpu'
 import { Course } from './Course.ts'
 import type { CourseConfig } from './Course.ts'
+import { CourseLighting } from './CourseLighting.ts'
+import type { CourseLightingSettings } from './CourseLighting.ts'
 import { CourseView } from './CourseView.ts'
 import type { CourseShape } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
@@ -19,6 +20,7 @@ import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
 export interface GameSettings {
   course: CourseConfig
   courseShape: CourseShape
+  lighting: CourseLightingSettings
   startDistance: number
   lapSeconds: number
   driveAcceleration: number
@@ -48,10 +50,7 @@ export class GameApp {
   private readonly session: GameSession
   private readonly ui: GameUI
   private readonly scene = new Scene()
-  private readonly lights = [
-    new PointLight(0xffffff, 100, 80, 2),
-    new PointLight(0xffffff, 100, 80, 2),
-  ]
+  private readonly lighting: CourseLighting
   private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 2)
   private readonly camera: PerspectiveCamera
   private readonly renderer = new WebGPURenderer({ antialias: true })
@@ -79,12 +78,13 @@ export class GameApp {
       randomizeObstacleLanes: true,
       obstaclePenalty: settings.obstaclePenalty,
     })
+    this.lighting = new CourseLighting(this.course, settings.lighting)
     this.courseView = new CourseView(this.course, settings.courseShape)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
-    this.scene.add(this.ambientLight, ...this.lights, this.courseView.object, this.playerView.object, this.obstacleView.object)
+    this.scene.add(this.ambientLight, this.lighting.object, this.courseView.object, this.playerView.object, this.obstacleView.object)
     this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
     this.ui = new GameUI(container, {
@@ -168,7 +168,7 @@ export class GameApp {
     this.courseView.dispose()
     this.playerView.dispose()
     this.obstacleView.dispose()
-    for (const light of this.lights) light.dispose()
+    this.lighting.dispose()
     this.ambientLight.dispose()
     this.scene.clear()
     this.renderer.domElement.remove()
@@ -196,11 +196,7 @@ export class GameApp {
     const distance = startDistance + this.session.viewDistance
     const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
-    this.lights.forEach((light, index) => {
-      // Trisect the horizontal wall-to-wall diameter at -radius/3 and +radius/3.
-      const offset = (index * 2 - 1) * this.course.config.pipeRadius / 3
-      light.position.set(frame.x + frame.rightX * offset, frame.y, frame.z + frame.rightZ * offset)
-    })
+    this.lighting.update(distance)
     this.playerView.update(position, frame, this.session.laneAngle, this.session.isSlowed)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera, PointLight } from 'three/webgpu'
+import { PerspectiveCamera } from 'three/webgpu'
+import { CourseLighting } from '../src/CourseLighting.ts'
 import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
@@ -21,7 +22,7 @@ function createView(config = {}) {
     settings: { startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
       camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
-    lights: [new PointLight(0xffffff, 200, 80, 2), new PointLight(0xffffff, 200, 80, 2)],
+    lighting: new CourseLighting(course),
     playerView: { update() {} },
   })
   return { app, session }
@@ -38,43 +39,42 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
-test('two point lights follow the horizontal diameter trisections through lane changes, pauses, finish and title return', () => {
+test('course lighting selects fixtures by view distance through lane changes, pauses, finish and title return', () => {
   const { app, session } = createView({ course: createRectangleCourse(), startDistance: 90 })
-  const assertCentered = () => {
+  const assertSelected = () => {
     app.updateView()
-    const frame = app.course.sample(90 + session.viewDistance)
-    assert.equal(app.lights.length, 2)
-    app.lights.forEach((light, index) => {
-      const offset = (index * 2 - 1) * app.course.config.pipeRadius / 3
-      assert.deepEqual(light.position.toArray(), [frame.x + frame.rightX * offset, frame.y, frame.z + frame.rightZ * offset])
+    const distance = (90 + session.viewDistance) % app.course.length
+    const rear = Math.floor(distance / app.lighting.spacing)
+    assert.equal(app.lighting.lights.length, 4)
+    app.lighting.lights.forEach((light, index) => {
+      const fixture = (rear + index) % app.lighting.fixtures.count
+      const frame = app.course.sample(fixture * app.lighting.spacing)
+      assert.deepEqual(light.position.toArray(), [frame.x, frame.y + 7 - 1, frame.z])
     })
-    assert.ok(Math.abs(app.lights[0].position.distanceTo(app.lights[1].position) - 14 / 3) < 1e-8)
   }
-  assertCentered()
-  const startPosition = app.lights[0].position.clone()
+  const positions = () => app.lighting.lights.map(light => light.position.toArray())
+  assertSelected()
+  const startPositions = positions()
   session.setReady()
   startRunning(session)
   for (let i = 0; i < 3; i++) session.moveLane(1)
   session.advance(0.6)
   assert.equal(session.lane, 6)
-  assertCentered()
-  assert.ok(app.lights[0].position.distanceTo(startPosition) > 1)
-  assert.equal(app.lights[0].position.y, 7)
-  const pausedPositions = app.lights.map(light => light.position.toArray())
+  assertSelected()
+  const pausedPositions = positions()
   session.pause()
   session.advance(100)
-  assertCentered()
-  assert.deepEqual(app.lights.map(light => light.position.toArray()), pausedPositions)
+  assertSelected()
+  assert.deepEqual(positions(), pausedPositions)
   session.resume()
   while (session.phase === 'running') session.advance(1 / 120)
-  assertCentered()
-  const finishPosition = app.lights[0].position.clone()
+  assertSelected()
   session.advance(0.5)
-  assertCentered()
-  assert.ok(app.lights[0].position.distanceTo(finishPosition) > 0.1)
+  assertSelected()
   session.returnToTitle()
-  assertCentered()
-  assert.deepEqual(app.lights[0].position.toArray(), startPosition.toArray())
+  assertSelected()
+  assert.deepEqual(positions(), startPositions)
+  app.lighting.dispose()
 })
 
 test('a standing start keeps countdown FOV at 60, widens with acceleration and resets to 60 on title return', () => {
