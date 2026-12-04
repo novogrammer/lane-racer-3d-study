@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { PerspectiveCamera } from 'three/webgpu'
+import { GameApp } from '../src/GameApp.ts'
+import { GameSession } from '../src/GameSession.ts'
+import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
+
+// Exercise the actual view update with a CPU camera, without creating a GPU renderer or browser.
+function createView(config = {}) {
+  const course = config.course ?? createCircleCourse(480)
+  const session = new GameSession({ course, speed: 10, ...config })
+  const app = Object.create(GameApp.prototype)
+  Object.assign(app, {
+    course, session,
+    settings: { startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
+      camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 } },
+    camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
+    playerView: { update() {} },
+  })
+  return { app, session }
+}
+
+test('speed changes update the actual camera projection within the FOV limits', () => {
+  const { app, session } = createView()
+  for (const [speed, expected] of [[0, 60], [5, 65], [10, 70], [-10, 60], [20, 70]]) {
+    Object.defineProperty(session, 'speed', { configurable: true, value: speed })
+    app.updateView()
+    assert.equal(app.camera.fov, expected)
+    const reference = new PerspectiveCamera(expected, 16 / 9, 0.1, 350)
+    assert.deepEqual(app.camera.projectionMatrix.elements, reference.projectionMatrix.elements)
+  }
+})
+
+test('FOV follows slowdown and recovery, freezes at pause and goal, and resets on title return', () => {
+  const { app, session } = createView({ obstacles: [
+    { id: 'start', distance: 1, lane: 3, length: 1 },
+    { id: 'finish', distance: 479.5, lane: 3, length: 0.1 },
+  ] })
+  session.setReady()
+  session.begin()
+  session.advance(0.2)
+  app.updateView()
+  const slowedFov = app.camera.fov
+  assert.ok(slowedFov < 70 && slowedFov >= 60)
+  session.pause()
+  session.advance(100)
+  app.updateView()
+  assert.equal(app.camera.fov, slowedFov)
+  session.resume()
+  session.advance(3)
+  app.updateView()
+  assert.equal(app.camera.fov, 70)
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  app.updateView()
+  const goalFov = app.camera.fov
+  assert.ok(goalFov < 70)
+  session.advance(100)
+  app.updateView()
+  assert.equal(app.camera.fov, goalFov)
+  session.returnToTitle()
+  app.updateView()
+  assert.equal(app.camera.fov, 70)
+  session.begin()
+  app.updateView()
+  assert.equal(app.camera.fov, 70)
+})
+
+test('lane and curve correction and aspect resizing do not change speed-based vertical FOV', t => {
+  const { app, session } = createView({ course: createRectangleCourse(), startDistance: 90 })
+  session.setReady()
+  session.begin()
+  session.moveLane(1)
+  session.moveLane(1)
+  session.moveLane(1)
+  session.advance(0.6)
+  app.updateView()
+  assert.equal(session.lane, 6)
+  assert.equal(app.camera.fov, 70)
+  assert.ok(session.distance > 6)
+
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { devicePixelRatio: 1 } })
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else delete globalThis.window
+  })
+  app.container = { clientWidth: 800, clientHeight: 600 }
+  app.renderer = { setPixelRatio() {}, setSize() {} }
+  const previousProjection = app.camera.projectionMatrix.clone()
+  app.resize()
+  assert.equal(app.camera.aspect, 4 / 3)
+  assert.equal(app.camera.fov, 70)
+  assert.notDeepEqual(app.camera.projectionMatrix.elements, previousProjection.elements)
+})

@@ -26,7 +26,8 @@ export interface GameSettings {
   obstacleSize: number
   obstaclePenalty: ObstaclePenalty
   camera: {
-    verticalFov: number
+    minVerticalFov: number
+    maxVerticalFov: number
     followDistance: number
     height: number
     lookAhead: number
@@ -74,7 +75,7 @@ export class GameApp {
     this.courseView = new CourseView(this.course)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
-    this.camera = new PerspectiveCamera(settings.camera.verticalFov, 1, 0.1, 350)
+    this.camera = new PerspectiveCamera(settings.camera.maxVerticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
     this.light.position.set(20, 40, -15)
     this.scene.add(this.ambientLight, this.light, this.courseView.object, this.playerView.object, this.obstacleView.object)
@@ -178,6 +179,13 @@ export class GameApp {
 
   private updateView(): void {
     const { startDistance, playerSize, camera: cameraSettings } = this.settings
+    const ratio = Math.max(0, Math.min(1, this.session.speed / (this.course.length / this.settings.lapSeconds)))
+    const fov = cameraSettings.minVerticalFov
+      + (cameraSettings.maxVerticalFov - cameraSettings.minVerticalFov) * ratio
+    if (this.camera.fov !== fov) {
+      this.camera.fov = fov
+      this.camera.updateProjectionMatrix()
+    }
     const distance = startDistance + this.session.distance
     const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
