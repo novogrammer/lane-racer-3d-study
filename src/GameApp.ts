@@ -11,6 +11,7 @@ import type { CourseConfig } from './Course.ts'
 import { CourseLighting } from './CourseLighting.ts'
 import type { CourseLightingSettings } from './CourseLighting.ts'
 import { CourseView } from './CourseView.ts'
+import { StartFinishView } from './StartFinishView.ts'
 import type { CourseShape } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
 import { GameSession } from './GameSession.ts'
@@ -46,6 +47,7 @@ export class GameApp {
   private readonly settings: GameSettings
   private readonly course: Course
   private readonly courseView: CourseView
+  private readonly startFinishView: StartFinishView
   private readonly playerView: PlayerView
   private readonly obstacleView: ObstacleView
   private readonly session: GameSession
@@ -82,11 +84,12 @@ export class GameApp {
     })
     this.lighting = new CourseLighting(this.course, settings.lighting)
     this.courseView = new CourseView(this.course, settings.courseShape)
+    this.startFinishView = new StartFinishView(this.course, settings.startDistance)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
-    this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.playerView.object, this.obstacleView.object)
+    this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object)
     this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
     this.ui = new GameUI(container, {
@@ -168,6 +171,7 @@ export class GameApp {
     await this.startPromise?.catch(() => undefined)
     if (this.rendererReady) await this.renderer.setAnimationLoop(null)
     this.courseView.dispose()
+    this.startFinishView.dispose()
     this.playerView.dispose()
     this.obstacleView.dispose()
     this.lighting.dispose()

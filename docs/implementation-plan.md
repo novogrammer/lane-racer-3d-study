@@ -9,6 +9,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | ファイル | 責務 |
 | --- | --- |
 | `src/Course.ts` | `Course`が設定・区間・全長を保持し、`locate(distance)`で区間位置、`sample(distance)`と`pointAt(distance, angle, inwardOffset)`で中心線と断面位置を計算 |
+| `src/StartFinishView.ts` | `StartFinishView`がスタート・ゴールの帯メッシュとTSLのチェッカー模様を持つStandard系マテリアルを所有 |
 | `src/CourseLighting.ts` | `CourseLighting`が天井の発光器具と4灯のPointLightを所有し、表示用進行位置から後方1灯・前方3灯を選択 |
 | `src/CourseView.ts` | `CourseView`がハーフパイプ／チューブの表示メッシュ、下半分7本のレーン位置ガイドとその描画リソースを所有 |
 | `src/Obstacle.ts` | 障害物のID・中心線上の配置距離・レーン・判定長と、追加抵抗の設定型 |
@@ -65,6 +66,16 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 頂点の面の向きと法線はコース内側に合わせたまま、マテリアルは当面`DoubleSide`で両面を不透明に描画する。外側から壁が抜ける表示は意図しない。最終的な裏面の表現は後で検討する。閉路の末尾と先頭では同じ位置・向きの断面を使う。
 
 コース表面は`three/webgpu`の`MeshStandardMaterial`を使用する。`CourseView`が所有し、色`0x7398a5`・roughness 0.6・metalness 0を一様な調整用仮値とする。画像テクスチャやワールド座標の模様は追加せず、既存のレーン線は独立した`LineBasicMaterial`で描画する。ツヤや明るさの体感はブラウザー確認の依頼時に検証する。
+
+### スタート・ゴールのチェッカー帯（実装済み）
+
+`StartFinishView`が帯の`BufferGeometry`と`MeshStandardNodeMaterial`を所有する。`GameApp`で`new StartFinishView(course, settings.startDistance)`を生成してSceneへ追加し、終了時に`dispose()`で解放する。帯の中心だけをスタート・ゴール位置と合わせ、走行や計時のロジックは変更しない。
+
+奥行き2を4分割、下半分180度を36分割し、`Course.pointAt(distance, angle, 0.05)`で頂点を作る。内向き法線と、断面方向u・進行方向vのUVを設定する。既存のレーン線より内側へ配置して重ねる。閉路の参照はCourseに任せ、カーブや周回の継ぎ目にも追従する。
+
+TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りから白黒を選び、`colorNode`へ渡す。`columns = max(2, round(π * pipeRadius / 2) * 2)`で現在は22マス。マテリアルはroughness 0.6・metalness 0・DoubleSideとし、床と同じ照明による陰影を受ける。画像テクスチャ・発光は使わない。
+
+自動テストで直線・カーブ・区間接続・周回の継ぎ目での配置、下半分の範囲、UV、内向きの面と法線、材質、リソースの解放を確認する。ブラウザーでの見た目は未確認。
 
 ### 障害物のemissive明滅（実装済み）
 
