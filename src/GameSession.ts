@@ -8,7 +8,7 @@ export interface GameSessionConfig extends RunConfig {
   readonly randomizeObstacleLanes?: boolean
 }
 
-export type GamePhase = 'title' | 'running' | 'paused' | 'result'
+export type GamePhase = 'title' | 'countdown' | 'running' | 'paused' | 'result'
 
 /** Owns play flow; environmental recovery never resumes a paused run by itself. */
 export class GameSession {
@@ -17,6 +17,8 @@ export class GameSession {
   private obstaclesValue: readonly ObstacleConfig[]
   private run: Run
   private phaseValue: GamePhase = 'title'
+  private resumePhase: 'countdown' | 'running' = 'running'
+  private countdownSeconds = 0
   private readyValue = false
   private visibleValue = true
   private portraitValue = false
@@ -29,6 +31,7 @@ export class GameSession {
   }
 
   get phase(): GamePhase { return this.phaseValue }
+  get countdownNumber(): number { return Math.ceil(this.countdownSeconds) }
   get distance(): number { return this.run.distance }
   get elapsed(): number { return this.run.elapsed }
   get speed(): number { return this.run.speed }
@@ -58,12 +61,22 @@ export class GameSession {
       }))
     }
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
-    this.phaseValue = 'running'
+    this.countdownSeconds = 3
+    this.phaseValue = 'countdown'
     return true
   }
 
   advance(delta: number): void {
-    if (this.phaseValue !== 'running' || !this.canPlay) return
+    if ((this.phaseValue !== 'running' && this.phaseValue !== 'countdown') || !this.canPlay || delta <= 0) return
+    if (!Number.isFinite(delta)) throw new Error('Session delta must be finite.')
+    if (this.phaseValue === 'countdown') {
+      const consumed = Math.min(delta, this.countdownSeconds)
+      this.countdownSeconds -= consumed
+      delta -= consumed
+      if (this.countdownSeconds > 1e-9) return
+      this.countdownSeconds = 0
+      this.phaseValue = 'running'
+    }
     this.run.advance(delta)
     if (this.run.status === 'finished') this.phaseValue = 'result'
   }
@@ -73,7 +86,8 @@ export class GameSession {
   }
 
   pause(): void {
-    if (this.phaseValue !== 'running') return
+    if (this.phaseValue !== 'running' && this.phaseValue !== 'countdown') return
+    this.resumePhase = this.phaseValue
     this.run.pause()
     this.phaseValue = 'paused'
   }
@@ -81,13 +95,14 @@ export class GameSession {
   resume(): boolean {
     if (this.phaseValue !== 'paused' || !this.canPlay) return false
     this.run.resume()
-    this.phaseValue = 'running'
+    this.phaseValue = this.resumePhase
     return true
   }
 
   returnToTitle(): void {
     if (this.phaseValue !== 'result') return
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
+    this.countdownSeconds = 0
     this.phaseValue = 'title'
   }
 }

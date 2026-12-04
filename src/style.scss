@@ -177,6 +177,16 @@ canvas {
   font-variant-numeric: tabular-nums;
 }
 
+.game-countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(72px, 24vmin, 144px);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 3px 8px #000;
+}
+
 .game-orientation {
   z-index: 2;
 

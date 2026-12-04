@@ -15,6 +15,7 @@ export class GameUI {
   private readonly hud: HTMLDivElement
   private readonly timer: HTMLOutputElement
   private readonly titleScreen: HTMLElement
+  private readonly countdown: HTMLOutputElement
   private readonly pauseScreen: HTMLDivElement
   private readonly resultScreen: HTMLElement
   private readonly resultTime: HTMLOutputElement
@@ -52,6 +53,7 @@ export class GameUI {
         <h1 id="game-title">3Dレーンレースの習作</h1>
         <button class="game-button game-primary" data-action="start" type="button" disabled>スタート</button>
       </section>
+      <output class="game-countdown" aria-live="polite" aria-atomic="true" hidden></output>
       <div class="game-screen game-paused" role="dialog" aria-modal="true" aria-label="一時停止" hidden>
         <button class="game-button game-primary" data-action="resume" type="button">再開</button>
       </div>
@@ -67,6 +69,7 @@ export class GameUI {
     this.hud = find('.game-hud')
     this.timer = find('.game-time')
     this.titleScreen = find('.game-title')
+    this.countdown = find('.game-countdown')
     this.pauseScreen = find('.game-paused')
     this.resultScreen = find('.game-result')
     this.resultTime = find('.game-result-time')
@@ -93,11 +96,15 @@ export class GameUI {
     if (this.timer.textContent !== time) this.timer.textContent = time
     if (this.resultTime.textContent !== time) this.resultTime.textContent = time
     this.hud.hidden = phase === 'title' || phase === 'result'
-    this.hud.inert = phase !== 'running' || portrait
-    this.pauseButton.disabled = phase !== 'running' || !canPlay
+    this.hud.inert = (phase !== 'running' && phase !== 'countdown') || portrait
+    this.pauseButton.disabled = (phase !== 'running' && phase !== 'countdown') || !canPlay
     this.leftButton.disabled = phase !== 'running' || !canPlay
     this.rightButton.disabled = phase !== 'running' || !canPlay
     this.titleScreen.hidden = phase !== 'title'
+    const showGo = phase === 'running' && session.elapsed < 1
+    this.countdown.hidden = (phase !== 'countdown' && !showGo) || portrait
+    const countdownText = showGo ? 'GO!' : String(session.countdownNumber)
+    if (this.countdown.textContent !== countdownText) this.countdown.textContent = countdownText
     this.titleScreen.inert = portrait
     this.startButton.disabled = !canPlay || phase !== 'title'
     this.pauseScreen.hidden = phase !== 'paused' || portrait
@@ -133,7 +140,7 @@ export class GameUI {
     button.blur()
     switch (button.dataset.action) {
       case 'start': if (session.phase === 'title' && session.canPlay) this.actions.start(); break
-      case 'pause': if (session.phase === 'running' && session.canPlay) this.actions.pause(); break
+      case 'pause': if ((session.phase === 'running' || session.phase === 'countdown') && session.canPlay) this.actions.pause(); break
       case 'resume': if (session.phase === 'paused' && session.canPlay) this.actions.resume(); break
       case 'title': if (session.phase === 'result') this.actions.title(); break
       case 'left': if (session.phase === 'running' && session.canPlay) this.actions.move(-1); break

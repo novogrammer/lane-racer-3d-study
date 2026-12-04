@@ -217,14 +217,14 @@ export class GameApp {
     if (this.previousTime !== undefined) {
       this.session.advance(Math.max(0, (time - this.previousTime) / 1000))
     }
-    this.previousTime = this.session.phase === 'running' ? time : undefined
+    this.previousTime = this.session.phase === 'running' || this.session.phase === 'countdown' ? time : undefined
   }
 
   private readonly handleEnvironmentChange = (): void => {
     if (this.disposed) return
     this.advanceTo(performance.now())
     this.session.setEnvironment(!document.hidden && this.windowActive, this.isPortraitPhone())
-    if (this.session.phase !== 'running') this.previousTime = undefined
+    if (this.session.phase !== 'running' && this.session.phase !== 'countdown') this.previousTime = undefined
     this.refresh()
   }
 

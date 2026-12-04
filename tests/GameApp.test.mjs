@@ -5,6 +5,12 @@ import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
 
+function startRunning(session) {
+  const started = session.begin()
+  if (started) session.advance(3)
+  return started
+}
+
 // Exercise the actual view update with a CPU camera, without creating a GPU renderer or browser.
 function createView(config = {}) {
   const course = config.course ?? createCircleCourse(480)
@@ -31,13 +37,31 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
+test('animation timestamps advance countdown without counting preparation time as racing time', () => {
+  const { app, session } = createView()
+  session.setReady()
+  session.begin()
+  app.previousTime = 1000
+  for (const [time, digit] of [[2000, 2], [3000, 1]]) {
+    app.advanceTo(time)
+    assert.equal(session.countdownNumber, digit)
+    assert.equal(session.elapsed, 0)
+    assert.equal(app.previousTime, time)
+  }
+  app.advanceTo(4000)
+  assert.equal(session.phase, 'running')
+  assert.equal(session.elapsed, 0)
+  app.advanceTo(4500)
+  assert.ok(Math.abs(session.elapsed - 0.5) < 1e-8)
+})
+
 test('FOV follows slowdown and recovery, freezes at pause and goal, and resets on title return', () => {
   const { app, session } = createView({ obstacles: [
     { id: 'start', distance: 1, lane: 3, length: 1 },
     { id: 'finish', distance: 479.5, lane: 3, length: 0.1 },
   ] })
   session.setReady()
-  session.begin()
+  startRunning(session)
   session.advance(0.2)
   app.updateView()
   const slowedFov = app.camera.fov
@@ -61,7 +85,7 @@ test('FOV follows slowdown and recovery, freezes at pause and goal, and resets o
   session.returnToTitle()
   app.updateView()
   assert.equal(app.camera.fov, 70)
-  session.begin()
+  startRunning(session)
   app.updateView()
   assert.equal(app.camera.fov, 70)
 })
@@ -69,7 +93,7 @@ test('FOV follows slowdown and recovery, freezes at pause and goal, and resets o
 test('lane and curve correction and aspect resizing do not change speed-based vertical FOV', t => {
   const { app, session } = createView({ course: createRectangleCourse(), startDistance: 90 })
   session.setReady()
-  session.begin()
+  startRunning(session)
   session.moveLane(1)
   session.moveLane(1)
   session.moveLane(1)

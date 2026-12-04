@@ -3,9 +3,84 @@ import { test } from 'node:test'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse } from './fixtures/Courses.mjs'
 
+function startRunning(session) {
+  const started = session.begin()
+  if (started) session.advance(3)
+  return started
+}
+
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8)
 
 const createSession = () => new GameSession({ speed: 10, course: createCircleCourse(300) })
+
+test('countdown shows three digits while distance, racing time and lane input stay frozen', () => {
+  const session = createSession()
+  session.setReady()
+  assert.equal(session.begin(), true)
+  assert.equal(session.phase, 'countdown')
+  assert.equal(session.countdownNumber, 3)
+  assert.equal(session.begin(), false)
+  for (const [seconds, expected] of [[0.5, 3], [0.5, 2], [1, 1]]) {
+    session.moveLane(1)
+    session.advance(seconds)
+    assert.equal(session.countdownNumber, expected)
+    assert.equal(session.phase, 'countdown')
+    assert.equal(session.distance, 0)
+    assert.equal(session.elapsed, 0)
+    assert.equal(session.lane, 3)
+    assert.equal(session.targetLane, 3)
+  }
+  session.advance(1)
+  assert.equal(session.phase, 'running')
+  assert.equal(session.elapsed, 0)
+  session.advance(0.2)
+  assert.ok(Math.abs(session.elapsed - 0.2) < 1e-8)
+  assert.equal(session.targetLane, 3)
+})
+
+test('countdown excludes its time at different frame intervals and keeps only post-start time', () => {
+  const whole = createSession()
+  const split = createSession()
+  for (const session of [whole, split]) { session.setReady(); session.begin() }
+  whole.advance(3.5)
+  for (let i = 0; i < 504; i++) split.advance(1 / 144)
+  near(whole.elapsed, 0.5)
+  near(split.elapsed, whole.elapsed)
+  near(split.distance, whole.distance)
+  assert.equal(split.countdownNumber, 0)
+  assert.equal(split.phase, 'running')
+})
+
+test('manual and environmental interruptions preserve fractional countdown until explicit resume', () => {
+  for (const reason of ['manual', 'hidden', 'portrait']) {
+    const session = createSession()
+    session.setReady()
+    session.begin()
+    session.advance(1.4)
+    assert.equal(session.countdownNumber, 2)
+    if (reason === 'manual') session.pause()
+    else session.setEnvironment(reason !== 'hidden', reason === 'portrait')
+    assert.equal(session.phase, 'paused')
+    session.advance(100)
+    assert.equal(session.countdownNumber, 2)
+    assert.equal(session.elapsed, 0)
+    if (reason !== 'manual') assert.equal(session.resume(), false)
+    session.setEnvironment(true, false)
+    assert.equal(session.phase, 'paused')
+    assert.equal(session.resume(), true)
+    assert.equal(session.phase, 'countdown')
+    session.moveLane(1)
+    session.advance(0.6)
+    assert.equal(session.countdownNumber, 1)
+    assert.equal(session.elapsed, 0)
+    session.advance(1)
+    assert.equal(session.phase, 'running')
+    assert.equal(session.elapsed, 0)
+    session.advance(0.2)
+    near(session.elapsed, 0.2)
+    assert.equal(session.targetLane, 3)
+  }
+})
 
 test('lanes randomize once at start, stay fixed through pause, and reroll on the next run', () => {
   const obstacles = Array.from({ length: 12 }, (_, i) => ({ id: String(i), distance: 10 + i * 20, lane: 3, length: 2 }))
@@ -15,13 +90,13 @@ test('lanes randomize once at start, stay fixed through pause, and reroll on the
   assert.equal(session.begin(), false)
   assert.equal(draws, 0)
   session.setReady()
-  session.begin()
+  startRunning(session)
   const first = session.obstacles
   assert.equal(draws, 12)
   assert.deepEqual(first.map(obstacle => obstacle.lane), [0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4])
   assert.deepEqual(first.map(({ lane, ...placement }) => placement), obstacles.map(({ lane, ...placement }) => placement))
   assert.ok(obstacles.every(obstacle => obstacle.lane === 3))
-  session.begin()
+  startRunning(session)
   session.advance(0.5)
   session.setEnvironment(false, false)
   session.advance(100)
@@ -34,7 +109,7 @@ test('lanes randomize once at start, stay fixed through pause, and reroll on the
   session.returnToTitle()
   assert.equal(session.obstacles, first)
   assert.equal(draws, 12)
-  session.begin()
+  startRunning(session)
   assert.equal(draws, 24)
   assert.notDeepEqual(session.obstacles.map(obstacle => obstacle.lane), first.map(obstacle => obstacle.lane))
 })
@@ -43,7 +118,7 @@ test('collision uses the randomized lane exposed to the view', () => {
   const session = new GameSession({ course: createCircleCourse(300), speed: 10,
     obstacles: [{ id: 'one', distance: 1, lane: 0, length: 1 }], randomizeObstacleLanes: true }, () => 4.5 / 7)
   session.setReady()
-  session.begin()
+  startRunning(session)
   assert.equal(session.obstacles[0].lane, 4)
   session.moveLane(1)
   session.advance(0.2)
@@ -54,7 +129,7 @@ test('a new run resets hit IDs, speed and timed resistance after returning to ti
   const session = new GameSession({ speed: 10, course: createCircleCourse(300),
     obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
   session.setReady()
-  session.begin()
+  startRunning(session)
   session.advance(0.2)
   const firstSpeed = session.speed
   assert.ok(firstSpeed < 10)
@@ -70,7 +145,7 @@ test('a new run resets hit IDs, speed and timed resistance after returning to ti
   session.returnToTitle()
   near(session.speed, 10)
   assert.equal(session.isSlowed, false)
-  session.begin()
+  startRunning(session)
   session.advance(0.2)
   near(session.speed, firstSpeed)
 })
@@ -82,7 +157,7 @@ test('title waits for initialization and an explicit start; the completed run re
   assert.equal(session.distance, 0)
   assert.equal(session.begin(), false)
   session.setReady()
-  assert.equal(session.begin(), true)
+  assert.equal(startRunning(session), true)
   session.advance(31)
   assert.equal(session.phase, 'result')
   near(session.elapsed, 30)
@@ -95,13 +170,13 @@ test('title waits for initialization and an explicit start; the completed run re
   assert.equal(session.phase, 'title')
   assert.equal(session.elapsed, 0)
   assert.equal(session.distance, 0)
-  assert.equal(session.begin(), true)
+  assert.equal(startRunning(session), true)
 })
 
 test('manual pause excludes time and distance until explicit resume', () => {
   const session = createSession()
   session.setReady()
-  session.begin()
+  startRunning(session)
   session.advance(4)
   session.pause()
   session.advance(600)
@@ -121,7 +196,7 @@ test('environmental pause cannot resume while hidden or portrait and never resum
   session.setEnvironment(true, true)
   assert.equal(session.begin(), false)
   session.setEnvironment(true, false)
-  session.begin()
+  startRunning(session)
   session.advance(2)
   session.setEnvironment(false, true)
   session.advance(100)
@@ -142,7 +217,7 @@ test('lane input is gated by play state, freezes on interruption and resets on t
   session.moveLane(1)
   assert.equal(session.targetLane, 3)
   session.setReady()
-  session.begin()
+  startRunning(session)
   session.moveLane(1)
   session.advance(0.05)
   const angle = session.laneAngle
