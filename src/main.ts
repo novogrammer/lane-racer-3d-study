@@ -3,6 +3,7 @@ import { GameApp } from './GameApp.ts'
 import type { GameSettings } from './GameApp.ts'
 
 // Prototype values; these are tuning parameters, not final game specifications.
+const startDistance = 40
 const settings: GameSettings = {
   course: {
     pipeRadius: 7,
@@ -17,26 +18,22 @@ const settings: GameSettings = {
       { type: 'turn', direction: 'right', radius: 32 },
     ],
   },
-  startDistance: 40,
+  startDistance,
   lapSeconds: 30,
   driveAcceleration: 24,
   laneMoveSeconds: 0.2,
   playerSize: 1.2,
   obstacles: [
-    // Fixed centerline positions. Lanes are randomized when starting each run.
-    { id: 'exit-4', distance: 6, lane: 3, length: 2 },
-    { id: 'straight-1-a', distance: 20, lane: 3, length: 2 },
-    { id: 'straight-1-b', distance: 65, lane: 3, length: 2 },
-    { id: 'exit-1', distance: 136, lane: 3, length: 2 },
-    { id: 'straight-2-a', distance: 152, lane: 3, length: 2 },
-    { id: 'straight-2-b', distance: 172, lane: 3, length: 2 },
-    { id: 'exit-2', distance: 242, lane: 3, length: 2 },
-    { id: 'straight-3-a', distance: 264, lane: 3, length: 2 },
-    { id: 'straight-3-b', distance: 292, lane: 3, length: 2 },
-    { id: 'exit-3', distance: 372, lane: 3, length: 2 },
-    { id: 'straight-4-a', distance: 388, lane: 3, length: 2 },
-    { id: 'straight-4-b', distance: 408, lane: 3, length: 2 },
-  ],
+    // Fixed travel distances from the start, across both straights and curves.
+    20, 60, 100, 140,
+    167, 187, 207, 227, 247, 267, 287, 307,
+    322, 334, 346, 358, 370, 382, 394, 406, 418, 430, 442, 454,
+  ].map((distance, index) => ({
+    id: `obstacle-${index + 1}`,
+    distance: startDistance + distance,
+    lane: 3, // Randomized when starting each run.
+    length: 2,
+  })),
   obstacleSize: 2,
   obstaclePenalty: { resistance: 50, durationSeconds: 0.35 },
   camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 },
