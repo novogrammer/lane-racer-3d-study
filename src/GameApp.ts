@@ -1,6 +1,6 @@
 import {
   Color,
-  DirectionalLight,
+  PointLight,
   HemisphereLight,
   PerspectiveCamera,
   Scene,
@@ -48,7 +48,10 @@ export class GameApp {
   private readonly session: GameSession
   private readonly ui: GameUI
   private readonly scene = new Scene()
-  private readonly light = new DirectionalLight(0xffffff, 2)
+  private readonly lights = [
+    new PointLight(0xffffff, 100, 80, 2),
+    new PointLight(0xffffff, 100, 80, 2),
+  ]
   private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 2)
   private readonly camera: PerspectiveCamera
   private readonly renderer = new WebGPURenderer({ antialias: true })
@@ -81,8 +84,8 @@ export class GameApp {
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
-    this.light.position.set(20, 40, -15)
-    this.scene.add(this.ambientLight, this.light, this.courseView.object, this.playerView.object, this.obstacleView.object)
+    this.scene.add(this.ambientLight, ...this.lights, this.courseView.object, this.playerView.object, this.obstacleView.object)
+    this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
     this.ui = new GameUI(container, {
       start: () => {
@@ -165,7 +168,7 @@ export class GameApp {
     this.courseView.dispose()
     this.playerView.dispose()
     this.obstacleView.dispose()
-    this.light.dispose()
+    for (const light of this.lights) light.dispose()
     this.ambientLight.dispose()
     this.scene.clear()
     this.renderer.domElement.remove()
@@ -193,6 +196,11 @@ export class GameApp {
     const distance = startDistance + this.session.viewDistance
     const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
+    this.lights.forEach((light, index) => {
+      // Trisect the horizontal wall-to-wall diameter at -radius/3 and +radius/3.
+      const offset = (index * 2 - 1) * this.course.config.pipeRadius / 3
+      light.position.set(frame.x + frame.rightX * offset, frame.y, frame.z + frame.rightZ * offset)
+    })
     this.playerView.update(position, frame, this.session.laneAngle, this.session.isSlowed)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,

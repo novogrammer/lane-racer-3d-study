@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera } from 'three/webgpu'
+import { PerspectiveCamera, PointLight } from 'three/webgpu'
 import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
@@ -21,6 +21,7 @@ function createView(config = {}) {
     settings: { startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
       camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
+    lights: [new PointLight(0xffffff, 200, 80, 2), new PointLight(0xffffff, 200, 80, 2)],
     playerView: { update() {} },
   })
   return { app, session }
@@ -35,6 +36,45 @@ test('speed changes update the actual camera projection within the FOV limits', 
     const reference = new PerspectiveCamera(expected, 16 / 9, 0.1, 350)
     assert.deepEqual(app.camera.projectionMatrix.elements, reference.projectionMatrix.elements)
   }
+})
+
+test('two point lights follow the horizontal diameter trisections through lane changes, pauses, finish and title return', () => {
+  const { app, session } = createView({ course: createRectangleCourse(), startDistance: 90 })
+  const assertCentered = () => {
+    app.updateView()
+    const frame = app.course.sample(90 + session.viewDistance)
+    assert.equal(app.lights.length, 2)
+    app.lights.forEach((light, index) => {
+      const offset = (index * 2 - 1) * app.course.config.pipeRadius / 3
+      assert.deepEqual(light.position.toArray(), [frame.x + frame.rightX * offset, frame.y, frame.z + frame.rightZ * offset])
+    })
+    assert.ok(Math.abs(app.lights[0].position.distanceTo(app.lights[1].position) - 14 / 3) < 1e-8)
+  }
+  assertCentered()
+  const startPosition = app.lights[0].position.clone()
+  session.setReady()
+  startRunning(session)
+  for (let i = 0; i < 3; i++) session.moveLane(1)
+  session.advance(0.6)
+  assert.equal(session.lane, 6)
+  assertCentered()
+  assert.ok(app.lights[0].position.distanceTo(startPosition) > 1)
+  assert.equal(app.lights[0].position.y, 7)
+  const pausedPositions = app.lights.map(light => light.position.toArray())
+  session.pause()
+  session.advance(100)
+  assertCentered()
+  assert.deepEqual(app.lights.map(light => light.position.toArray()), pausedPositions)
+  session.resume()
+  while (session.phase === 'running') session.advance(1 / 120)
+  assertCentered()
+  const finishPosition = app.lights[0].position.clone()
+  session.advance(0.5)
+  assertCentered()
+  assert.ok(app.lights[0].position.distanceTo(finishPosition) > 0.1)
+  session.returnToTitle()
+  assertCentered()
+  assert.deepEqual(app.lights[0].position.toArray(), startPosition.toArray())
 })
 
 test('a standing start keeps countdown FOV at 60, widens with acceleration and resets to 60 on title return', () => {

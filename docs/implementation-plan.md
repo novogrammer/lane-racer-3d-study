@@ -63,6 +63,10 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 頂点の面の向きと法線はコース内側に合わせたまま、マテリアルは当面`DoubleSide`で両面を不透明に描画する。外側から壁が抜ける表示は意図しない。最終的な裏面の表現は後で検討する。閉路の末尾と先頭では同じ位置・向きの断面を使う。
 
+コース表面は`three/webgpu`の`MeshStandardMaterial`を使用する。`CourseView`が所有し、色`0x7398a5`・roughness 0.6・metalness 0を一様な調整用仮値とする。画像テクスチャやワールド座標の模様は追加せず、既存のレーン線は独立した`LineBasicMaterial`で描画する。ツヤや明るさの体感はブラウザー確認の依頼時に検証する。
+
+`GameApp`は白色`0xffffff`、各光源の強さ100、到達距離80、減衰2を仮値とするPointLightを2個所有する。`updateView()`で`course.sample(startDistance + session.viewDistance)`から断面中心と右方向ベクトルを取得し、中心から右方向へ`-pipeRadius / 3`、`+pipeRadius / 3`の位置に配置する。これが水平な壁間の直径を3等分する2点となり、高さは断面中心と同じになる。自機のレーン角度や表面からの浮き量、カメラの注視点オフセットは使わない。タイトル・カウントダウン・一時停止では位置を維持し、走行中とゴール後の減速中は表示用の進行位置へ追従する。タイトル復帰時は開始位置の2点へ戻す。生成時にも表示位置を更新する。既存のHemisphereLight（上側`0xffffff`、下側`0x4b6570`、強さ2）を併用し、シャドウ・環境マップは設定しない。2個のライトは終了時にそれぞれ解放する。
+
 参考：[TubeGeometry公式API](https://threejs.org/docs/pages/TubeGeometry.html)。
 
 ## 3. 直線と90度カーブの接続

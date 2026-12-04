@@ -6,7 +6,7 @@ import {
   Line,
   LineBasicMaterial,
   Mesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   Vector3,
 } from 'three/webgpu'
 import { LANE_ANGLES } from './Course.ts'
@@ -17,7 +17,12 @@ export type CourseShape = 'half-pipe' | 'tube'
 export class CourseView {
   readonly object = new Group()
   private readonly geometries: BufferGeometry[] = []
-  private readonly surfaceMaterial = new MeshLambertMaterial({ color: 0x7398a5, side: DoubleSide })
+  private readonly surfaceMaterial = new MeshStandardMaterial({
+    color: 0x7398a5,
+    roughness: 0.6,
+    metalness: 0,
+    side: DoubleSide,
+  })
   private readonly laneMaterial = new LineBasicMaterial({ color: 0xc9e0e5 })
   private disposed = false
 
