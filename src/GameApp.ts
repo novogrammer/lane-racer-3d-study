@@ -201,6 +201,7 @@ export class GameApp {
     const frame = this.course.sample(distance)
     this.followLight.position.set(frame.x, frame.y, frame.z)
     this.lighting.update(distance)
+    this.obstacleView.updateAnimation(this.session.elapsed)
     this.playerView.update(position, frame, this.session.laneAngle, this.session.isSlowed)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,

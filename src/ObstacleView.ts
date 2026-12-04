@@ -1,4 +1,5 @@
-import { BoxGeometry, Group, Matrix4, Mesh, MeshLambertMaterial, Vector3 } from 'three/webgpu'
+import { BoxGeometry, Group, Matrix4, Mesh, MeshLambertNodeMaterial, Vector3 } from 'three/webgpu'
+import { color, uniform } from 'three/tsl'
 import { LANE_ANGLES } from './Course.ts'
 import type { Course } from './Course.ts'
 import type { ObstacleConfig } from './Obstacle.ts'
@@ -6,7 +7,8 @@ import type { ObstacleConfig } from './Obstacle.ts'
 export class ObstacleView {
   readonly object = new Group()
   private readonly geometry = new BoxGeometry(1, 1, 1)
-  private readonly material = new MeshLambertMaterial({ color: 0xe85d65 })
+  private readonly material = new MeshLambertNodeMaterial({ color: 0xe85d65 })
+  private readonly animationTime = uniform(0)
   private disposed = false
   private readonly course: Course
   private readonly size: number
@@ -14,7 +16,14 @@ export class ObstacleView {
   constructor(course: Course, obstacles: readonly ObstacleConfig[], size: number) {
     this.course = course
     this.size = size
+    // One full cycle every 0.5 seconds; keep the Lambert shading intact.
+    const strength = this.animationTime.mul(4 * Math.PI).cos().mul(-0.35).add(0.45)
+    this.material.emissiveNode = color(0xe85d65).mul(strength)
     this.update(obstacles)
+  }
+
+  updateAnimation(elapsed: number): void {
+    this.animationTime.value = elapsed
   }
 
   update(obstacles: readonly ObstacleConfig[]): void {

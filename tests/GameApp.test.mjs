@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, PointLight } from 'three/webgpu'
 import { CourseLighting } from '../src/CourseLighting.ts'
+import { ObstacleView } from '../src/ObstacleView.ts'
 import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
@@ -25,6 +26,7 @@ function createView(config = {}) {
     lighting: new CourseLighting(course),
     followLight: new PointLight(0xffffff, 100, 40, 2),
     playerView: { update() {} },
+    obstacleView: new ObstacleView(course, session.obstacles, 2),
   })
   return { app, session }
 }
@@ -77,6 +79,43 @@ test('course lighting selects fixtures by view distance through lane changes, pa
   session.returnToTitle()
   assertSelected()
   assert.deepEqual(positions(), startPositions)
+  app.lighting.dispose()
+  app.followLight.dispose()
+})
+
+test('obstacle animation uses racing time and freezes during countdown, pause and results', () => {
+  const { app, session } = createView()
+  const assertTime = expected => {
+    app.updateView()
+    assert.ok(Math.abs(app.obstacleView.animationTime.value - expected) < 1e-8)
+  }
+  assertTime(0)
+  session.setReady()
+  session.begin()
+  session.advance(2)
+  assertTime(0)
+  session.advance(1.125)
+  assertTime(0.125)
+  session.pause()
+  session.advance(100)
+  assertTime(0.125)
+  session.resume()
+  session.advance(0.25)
+  assertTime(0.375)
+  session.setEnvironment(false, false)
+  session.advance(100)
+  assertTime(0.375)
+  session.setEnvironment(true, false)
+  session.resume()
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  const finishTime = session.elapsed
+  assertTime(finishTime)
+  session.advance(1)
+  assertTime(finishTime)
+  session.returnToTitle()
+  assertTime(0)
+  app.obstacleView.dispose()
   app.lighting.dispose()
   app.followLight.dispose()
 })

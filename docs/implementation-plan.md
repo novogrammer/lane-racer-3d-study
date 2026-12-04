@@ -66,6 +66,12 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 コース表面は`three/webgpu`の`MeshStandardMaterial`を使用する。`CourseView`が所有し、色`0x7398a5`・roughness 0.6・metalness 0を一様な調整用仮値とする。画像テクスチャやワールド座標の模様は追加せず、既存のレーン線は独立した`LineBasicMaterial`で描画する。ツヤや明るさの体感はブラウザー確認の依頼時に検証する。
 
+### 障害物のemissive明滅（実装済み）
+
+`ObstacleView`の共有マテリアルを`MeshLambertNodeMaterial`とし、赤色`0xe85d65`とLambertの陰影を維持する。`three/tsl`のuniformを使い、`emissiveNode`を同色 × `0.45 - 0.35 * cos(4πt)`とする。周期0.5秒、強さ0.1〜0.8、全障害物で同じ位相となる。これらは調整用仮値。初期状態は強さ0.1で、追加のライト・ブルームは使わない。
+
+`GameApp.updateView()`から`ObstacleView.updateAnimation(session.elapsed)`を呼び、走行時間をuniformへ渡す。一時停止・別タブ・縦持ち中は走行時間が止まるため位相を維持できる。タイトル・カウントダウンは初期状態、ゴール後はゴール時の位相を維持、タイトル復帰時は初期状態へ戻る。自動テストでノードマテリアルと発光入力、各状態での走行時間の反映・停止・リセットを確認する。ブラウザーでの見た目は未確認。
+
 ### 断面中心の追従照明（実装済み）
 
 `GameApp`が白色`0xffffff`、強さ100、到達距離40、減衰2の`followLight`（PointLight）を1灯所有する。Sceneへ追加し、`updateView()`で`course.sample(startDistance + session.viewDistance)`の断面中心へ配置する。レーン角度やカメラのオフセットは使わない。ゴール後の減速にも追従し、停止・一時停止では位置を維持、タイトル復帰時は開始位置へ戻す。強さは天井照明のフェードに連動させず一定とし、PointLightは天井側の4灯と合わせて5灯となる。`GameApp`の終了時に解放する。自動テストでレーン移動、一時停止、ゴール後、タイトル復帰時の中心追従を確認する。
