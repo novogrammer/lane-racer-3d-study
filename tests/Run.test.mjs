@@ -3,6 +3,11 @@ import { test } from 'node:test'
 import { Run } from '../src/Run.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
 
+// These tests isolate cruising, lane correction and penalties from the standing start.
+function steadyRun(config) {
+  return new Run({ ...config, initialSpeed: config.speed })
+}
+
 const course = createCircleCourse(480)
 const courseLength = course.length
 const near = (actual, expected, tolerance = 1e-8) => assert.ok(
@@ -10,9 +15,38 @@ const near = (actual, expected, tolerance = 1e-8) => assert.ok(
   `${actual} != ${expected}`,
 )
 
+test('a standing start accelerates from zero without looking like an obstacle penalty', () => {
+  const run = new Run({ course, speed: 16, driveAcceleration: 24 })
+  assert.equal(run.speed, 0)
+  assert.equal(run.isSlowed, false)
+  run.advance(Run.stepSeconds)
+  near(run.speed, 24 / 120)
+  assert.equal(run.distance, 0)
+  near(run.elapsed, Run.stepSeconds)
+  run.advance(0.5 - Run.stepSeconds)
+  assert.ok(run.speed > 0 && run.speed < 16)
+  assert.ok(run.distance > 0 && run.distance < 8)
+  assert.equal(run.isSlowed, false)
+  run.advance(2)
+  assert.equal(run.speed, 16)
+  assert.equal(run.isSlowed, false)
+})
+
+test('standing-start timing is frame independent and initial speeds must be valid', () => {
+  const whole = new Run({ course, speed: 16 })
+  const split = new Run({ course, speed: 16 })
+  whole.advance(2)
+  for (let i = 0; i < 288; i++) split.advance(1 / 144)
+  near(whole.speed, split.speed)
+  near(whole.distance, split.distance)
+  for (const initialSpeed of [-1, 17, NaN, Infinity]) {
+    assert.throws(() => new Run({ course, speed: 16, initialSpeed }))
+  }
+})
+
 test('obstacles detect swept travel without hitting other lanes', () => {
   for (const lane of [3, 4]) {
-    const run = new Run({ course, speed: 240, obstacles: [{ id: 'thin', distance: 1, lane, length: 0.01 }] })
+    const run = steadyRun({ course, speed: 240, obstacles: [{ id: 'thin', distance: 1, lane, length: 0.01 }] })
     run.advance(Run.stepSeconds)
     near(run.distance, 2)
     near(run.resistanceSecondsLeft, lane === 3 ? 0.25 : 0)
@@ -24,7 +58,7 @@ test('obstacles detect swept travel without hitting other lanes', () => {
 
 test('swept collision respects membership on both sides of a midpoint inside a step', () => {
   for (const [distance, lane, hits] of [[1.01, 4, false], [1.04, 3, false], [1.04, 4, true], [1.01, 3, true]]) {
-    const run = new Run({ course: createRectangleCourse(), speed: 10, laneMoveSeconds: 0.205,
+    const run = steadyRun({ course: createRectangleCourse(), speed: 10, laneMoveSeconds: 0.205,
       obstacles: [{ id: 'midpoint', distance, lane, length: 0.001 }] })
     run.moveLane(1)
     run.advance(13 * Run.stepSeconds)
@@ -33,7 +67,7 @@ test('swept collision respects membership on both sides of a midpoint inside a s
 })
 
 test('entering a lane sideways inside an obstacle interval causes one penalty only', () => {
-  const run = new Run({ course, speed: 10,
+  const run = steadyRun({ course, speed: 10,
     obstacles: [{ id: 'long', distance: 20, lane: 4, length: 40 }] })
   run.moveLane(1)
   run.advance(0.1)
@@ -52,7 +86,7 @@ test('entering a lane sideways inside an obstacle interval causes one penalty on
 
 test('the exact midpoint at a step end belongs only to the destination lane', () => {
   for (const lane of [3, 4]) {
-    const run = new Run({ course, speed: 120, laneMoveSeconds: 1 / 60,
+    const run = steadyRun({ course, speed: 120, laneMoveSeconds: 1 / 60,
       obstacles: [{ id: 'boundary', distance: 1.5, lane, length: 1 }] })
     run.moveLane(1)
     run.advance(Run.stepSeconds)
@@ -63,7 +97,7 @@ test('the exact midpoint at a step end belongs only to the destination lane', ()
 })
 
 test('another obstacle refreshes duration without adding resistance or duration', () => {
-  const make = distances => new Run({ course, speed: 10, driveAcceleration: 12,
+  const make = distances => steadyRun({ course, speed: 10, driveAcceleration: 12,
     obstaclePenalty: { resistance: 6, durationSeconds: 1 },
     obstacles: distances.map((distance, i) => ({ id: String(i), distance, lane: 3, length: 0.01 })) })
   const single = make([0.1])
@@ -79,7 +113,7 @@ test('another obstacle refreshes duration without adding resistance or duration'
 })
 
 test('timed penalties freeze during pause and finish, and finish time includes slowdown', () => {
-  const run = new Run({ course, speed: 10,
+  const run = steadyRun({ course, speed: 10,
     obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
   run.advance(0.1)
   const remaining = run.resistanceSecondsLeft
@@ -99,7 +133,7 @@ test('timed penalties freeze during pause and finish, and finish time includes s
 
 test('obstacle distance wraps across the course seam and start/finish interval', () => {
   for (const startDistance of [course.length - 1, 1, -1]) {
-    const run = new Run({ course, startDistance, speed: 10,
+    const run = steadyRun({ course, startDistance, speed: 10,
       obstacles: [{ id: 'seam', distance: 0, lane: 3, length: 4 }] })
     run.advance(Run.stepSeconds)
     near(run.resistanceSecondsLeft, 0.25)
@@ -113,8 +147,8 @@ test('obstacle distance wraps across the course seam and start/finish interval',
 test('obstacle results are independent of frame intervals, including repeated contacts', () => {
   const config = { course, speed: 16,
     obstacles: [0.1, 0.4, 10].map((distance, i) => ({ id: String(i), distance, lane: 3, length: 0.01 })) }
-  const whole = new Run(config)
-  const split = new Run(config)
+  const whole = steadyRun(config)
+  const split = steadyRun(config)
   whole.advance(3)
   for (let i = 0; i < 432; i++) split.advance(1 / 144)
   near(whole.speed, split.speed)
@@ -125,7 +159,7 @@ test('obstacle results are independent of frame intervals, including repeated co
 test('curve obstacle intervals use centerline distance without lane correction', () => {
   for (const direction of ['left', 'right']) {
     for (const lane of [2, 4]) {
-      const run = new Run({ course: createRectangleCourse(direction), startDistance: 90, speed: 10,
+      const run = steadyRun({ course: createRectangleCourse(direction), startDistance: 90, speed: 10,
         obstacles: [{ id: 'curve', distance: 93, lane, length: 0.5 }] })
       run.moveLane(lane === 2 ? -1 : 1)
       while (run.resistanceSecondsLeft === 0 && run.distance < 4) run.advance(Run.stepSeconds)
@@ -136,7 +170,7 @@ test('curve obstacle intervals use centerline distance without lane correction',
 })
 
 test('recovery snaps at 99 percent only without additional resistance', () => {
-  const run = new Run({ course, speed: 10 })
+  const run = steadyRun({ course, speed: 10 })
   run.setObstacleResistance(6)
   run.advance(Run.stepSeconds)
   assert.ok(run.speed >= 9.9 && run.speed < 10)
@@ -155,17 +189,17 @@ test('recovery snaps at 99 percent only without additional resistance', () => {
 test('invalid obstacle definitions and penalties are rejected', () => {
   const valid = { id: 'one', distance: 10, lane: 3, length: 2 }
   for (const invalid of [{ lane: 7 }, { lane: 0.5 }, { length: 0 }, { length: course.length }, { distance: NaN }, { id: '' }]) {
-    assert.throws(() => new Run({ course, speed: 10, obstacles: [{ ...valid, ...invalid }] }))
+    assert.throws(() => steadyRun({ course, speed: 10, obstacles: [{ ...valid, ...invalid }] }))
   }
-  assert.throws(() => new Run({ course, speed: 10, obstacles: [valid, valid] }))
+  assert.throws(() => steadyRun({ course, speed: 10, obstacles: [valid, valid] }))
   for (const obstaclePenalty of [{ resistance: -1, durationSeconds: 1 }, { resistance: 1, durationSeconds: 0 },
     { resistance: Infinity, durationSeconds: 1 }, { resistance: 1, durationSeconds: NaN }]) {
-    assert.throws(() => new Run({ course, speed: 10, obstaclePenalty }))
+    assert.throws(() => steadyRun({ course, speed: 10, obstaclePenalty }))
   }
 })
 
 test('resistance changes current speed and removal recovers toward normal speed', () => {
-  const run = new Run({ course, speed: 10, driveAcceleration: 12 })
+  const run = steadyRun({ course, speed: 10, driveAcceleration: 12 })
   run.setObstacleResistance(24)
   run.advance(Run.stepSeconds)
   near(run.speed, 9.8)
@@ -179,8 +213,8 @@ test('resistance changes current speed and removal recovers toward normal speed'
 
 test('curve and occupied lane only change progress, not current speed', () => {
   const rectangle = createRectangleCourse()
-  const straight = new Run({ course: rectangle, speed: 10, startDistance: 20 })
-  const bend = new Run({ course: rectangle, speed: 10, startDistance: 90 })
+  const straight = steadyRun({ course: rectangle, speed: 10, startDistance: 20 })
+  const bend = steadyRun({ course: rectangle, speed: 10, startDistance: 90 })
   for (const run of [straight, bend]) {
     run.moveLane(1)
     run.setObstacleResistance(20)
@@ -191,8 +225,8 @@ test('curve and occupied lane only change progress, not current speed', () => {
 })
 
 test('speed updates are independent of frame intervals and freeze during pause', () => {
-  const run = new Run({ course, speed: 10 })
-  const split = new Run({ course, speed: 10 })
+  const run = steadyRun({ course, speed: 10 })
+  const split = steadyRun({ course, speed: 10 })
   for (const state of [run, split]) state.setObstacleResistance(20)
   run.advance(0.5)
   for (let i = 0; i < 30; i++) split.advance(1 / 60)
@@ -211,7 +245,7 @@ test('speed updates are independent of frame intervals and freeze during pause',
 })
 
 test('large resistance cannot reverse movement and speed can recover from zero', () => {
-  const run = new Run({ course, speed: 10 })
+  const run = steadyRun({ course, speed: 10 })
   run.setObstacleResistance(10000)
   run.advance(0.1)
   assert.equal(run.speed, 0)
@@ -227,11 +261,11 @@ test('large resistance cannot reverse movement and speed can recover from zero',
 
 test('acceleration is configurable and invalid coefficients are rejected', () => {
   for (const value of [0, -1, NaN, Infinity]) {
-    assert.throws(() => new Run({ course, speed: 10, driveAcceleration: value }))
+    assert.throws(() => steadyRun({ course, speed: 10, driveAcceleration: value }))
   }
-  const run = new Run({ course, speed: 10 })
+  const run = steadyRun({ course, speed: 10 })
   for (const value of [-1, NaN, Infinity]) assert.throws(() => run.setObstacleResistance(value))
-  const fast = new Run({ course, speed: 10, driveAcceleration: 48 })
+  const fast = steadyRun({ course, speed: 10, driveAcceleration: 48 })
   for (const state of [run, fast]) {
     state.setObstacleResistance(10000)
     state.advance(Run.stepSeconds)
@@ -243,7 +277,7 @@ test('acceleration is configurable and invalid coefficients are rejected', () =>
 
 test('a full lap stops at the finish with the same time at different frame rates', () => {
   for (const delta of [1 / 30, 1 / 60, 1 / 144, 0.7, 31]) {
-    const state = new Run({ speed: courseLength / 30, course })
+    const state = steadyRun({ speed: courseLength / 30, course })
     for (let i = 0; i < 5000 && state.status === 'running'; i++) {
       state.advance(delta)
     }
@@ -260,7 +294,7 @@ test('a full lap stops at the finish with the same time at different frame rates
 })
 
 test('resume preserves progress without adding the paused interval', () => {
-  const run = new Run({ speed: 10, course })
+  const run = steadyRun({ speed: 10, course })
   run.advance(2)
   run.pause()
   run.advance(100)
@@ -272,7 +306,7 @@ test('resume preserves progress without adding the paused interval', () => {
 })
 
 test('paused runs do not accumulate elapsed time or distance', () => {
-  const state = new Run({ speed: 10, course })
+  const state = steadyRun({ speed: 10, course })
   state.advance(1)
   state.pause()
   state.advance(600)
@@ -282,7 +316,7 @@ test('paused runs do not accumulate elapsed time or distance', () => {
 })
 
 test('fractional active time is carried into later fixed steps and excludes paused time', () => {
-  const run = new Run({ course, speed: 10 })
+  const run = steadyRun({ course, speed: 10 })
   run.advance(0.003)
   assert.equal(run.elapsed, 0)
   assert.equal(run.distance, 0)
@@ -297,7 +331,7 @@ test('fractional active time is carried into later fixed steps and excludes paus
 })
 
 test('lane movement shares pause and finish timing with forward progress', () => {
-  const run = new Run({ speed: 10, course, laneMoveSeconds: 0.2 })
+  const run = steadyRun({ speed: 10, course, laneMoveSeconds: 0.2 })
   run.moveLane(1)
   run.advance(0.05)
   const angle = run.laneAngle
@@ -311,7 +345,7 @@ test('lane movement shares pause and finish timing with forward progress', () =>
   near(run.laneAngle, Math.PI / 6)
 
   const finishCourse = createRectangleCourse()
-  const finish = new Run({ speed: 10, course: finishCourse, startDistance: 40, laneMoveSeconds: 0.2 })
+  const finish = steadyRun({ speed: 10, course: finishCourse, startDistance: 40, laneMoveSeconds: 0.2 })
   finish.advance((finishCourse.length - 1) / 10)
   const remainingSeconds = (finishCourse.length - finish.distance) / 10
   finish.moveLane(1)
@@ -326,7 +360,7 @@ test('lane movement shares pause and finish timing with forward progress', () =>
 
 test('lane changes on a straight do not reduce forward speed or alter move time', () => {
   const straightCourse = createRectangleCourse()
-  const run = new Run({ course: straightCourse, speed: 10, startDistance: 40, laneMoveSeconds: 0.2 })
+  const run = steadyRun({ course: straightCourse, speed: 10, startDistance: 40, laneMoveSeconds: 0.2 })
   run.moveLane(1)
   run.advance(0.1)
   near(run.distance, 1)
@@ -344,7 +378,7 @@ test('inner and outer laps approximate surface distances within two simulation s
     const speed = rectangle.length / 30
     const bendSign = direction === 'right' ? 1 : -1
     for (const side of [-1, 0, 1]) {
-      const run = new Run({ course: rectangle, speed, startDistance: 40 })
+      const run = steadyRun({ course: rectangle, speed, startDistance: 40 })
       if (side !== 0) for (let i = 0; i < 3; i++) run.moveLane(side)
       // All lane transitions finish on the initial straight, before any curve.
       run.advance(100)
@@ -361,7 +395,7 @@ test('surface offset uses pipe radius, independently of player geometry or clear
   for (const pipeRadius of [2, 7, 12]) {
     const rectangle = createRectangleCourse('right', pipeRadius)
     const speed = rectangle.length / 30
-    const run = new Run({ course: rectangle, speed, startDistance: 40 })
+    const run = steadyRun({ course: rectangle, speed, startDistance: 40 })
     for (let i = 0; i < 3; i++) run.moveLane(1)
     run.advance(100)
     near(run.elapsed, (rectangle.length - 2 * Math.PI * pipeRadius) / speed, Run.stepSeconds * 2)
@@ -371,7 +405,7 @@ test('surface offset uses pipe radius, independently of player geometry or clear
 test('curve speed follows occupied lane and changes at the midpoint, not at input or arrival', () => {
   for (const direction of ['right', 'left']) {
     const rectangle = createRectangleCourse(direction)
-    const run = new Run({ course: rectangle, speed: 10, startDistance: 90, laneMoveSeconds: 0.2 })
+    const run = steadyRun({ course: rectangle, speed: 10, startDistance: 90, laneMoveSeconds: 0.2 })
     for (let i = 0; i < 3; i++) run.moveLane(1)
     assert.equal(run.targetLane, 6)
     run.advance(0.05)
@@ -395,11 +429,11 @@ test('curve speed follows occupied lane and changes at the midpoint, not at inpu
 test('curve boundaries, lane arrivals, seam and finish give the same result at different frame rates', () => {
   const rectangle = createRectangleCourse()
   const config = { course: rectangle, speed: rectangle.length / 30, startDistance: 79.5, laneMoveSeconds: 0.2 }
-  const reference = new Run(config)
+  const reference = steadyRun(config)
   for (let i = 0; i < 3; i++) reference.moveLane(1)
   reference.advance(100)
   for (const frameTime of [1 / 30, 1 / 60, 1 / 144, 0.73]) {
-    const run = new Run(config)
+    const run = steadyRun(config)
     for (let i = 0; i < 3; i++) run.moveLane(1)
     for (let i = 0; i < 10000 && run.status === 'running'; i++) run.advance(frameTime)
     assert.equal(run.status, 'finished')
@@ -412,8 +446,8 @@ test('curve boundaries, lane arrivals, seam and finish give the same result at d
 test('reversing a lane change preserves its time and frame-independent progress', () => {
   const rectangle = createRectangleCourse()
   const config = { course: rectangle, speed: 10, startDistance: 90, laneMoveSeconds: 0.2 }
-  const large = new Run(config)
-  const small = new Run(config)
+  const large = steadyRun(config)
+  const small = steadyRun(config)
   for (const run of [large, small]) {
     run.moveLane(1)
     run.advance(0.07)
@@ -429,7 +463,7 @@ test('reversing a lane change preserves its time and frame-independent progress'
 
 test('finish inside a curve clips both time and an unfinished lane change', () => {
   const circle = createCircleCourse(300)
-  const run = new Run({ course: circle, speed: 10, laneMoveSeconds: 0.2 })
+  const run = steadyRun({ course: circle, speed: 10, laneMoveSeconds: 0.2 })
   run.advance((circle.length - 1) / 10)
   const before = run.elapsed
   run.moveLane(1)

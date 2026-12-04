@@ -9,7 +9,7 @@ function mount() {
   const window = new Window()
   const container = window.document.createElement('div')
   window.document.body.append(container)
-  const session = new GameSession({ speed: 10, course: createCircleCourse(300) })
+  const session = new GameSession({ speed: 10, initialSpeed: 10, course: createCircleCourse(300) })
   const ui = new GameUI(container, {
     start: () => { session.begin(); ui.render(session) },
     pause: () => { session.pause(); ui.render(session) },

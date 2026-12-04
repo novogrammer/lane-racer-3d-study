@@ -20,6 +20,7 @@ export interface GameSettings {
   startDistance: number
   lapSeconds: number
   driveAcceleration: number
+  finishStopSeconds: number
   laneMoveSeconds: number
   playerSize: number
   obstacles: readonly ObstacleConfig[]
@@ -65,6 +66,7 @@ export class GameApp {
     this.session = new GameSession({
       speed: this.course.length / settings.lapSeconds,
       driveAcceleration: settings.driveAcceleration,
+      finishStopSeconds: settings.finishStopSeconds,
       course: this.course,
       startDistance: settings.startDistance,
       laneMoveSeconds: settings.laneMoveSeconds,
@@ -75,7 +77,7 @@ export class GameApp {
     this.courseView = new CourseView(this.course)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
-    this.camera = new PerspectiveCamera(settings.camera.maxVerticalFov, 1, 0.1, 350)
+    this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.scene.background = new Color(0x17252c)
     this.light.position.set(20, 40, -15)
     this.scene.add(this.ambientLight, this.light, this.courseView.object, this.playerView.object, this.obstacleView.object)
@@ -186,7 +188,7 @@ export class GameApp {
       this.camera.fov = fov
       this.camera.updateProjectionMatrix()
     }
-    const distance = startDistance + this.session.distance
+    const distance = startDistance + this.session.viewDistance
     const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
     this.playerView.update(position, frame, this.session.laneAngle, this.session.isSlowed)
@@ -217,14 +219,14 @@ export class GameApp {
     if (this.previousTime !== undefined) {
       this.session.advance(Math.max(0, (time - this.previousTime) / 1000))
     }
-    this.previousTime = this.session.phase === 'running' || this.session.phase === 'countdown' ? time : undefined
+    this.previousTime = this.session.isAdvancing ? time : undefined
   }
 
   private readonly handleEnvironmentChange = (): void => {
     if (this.disposed) return
     this.advanceTo(performance.now())
     this.session.setEnvironment(!document.hidden && this.windowActive, this.isPortraitPhone())
-    if (this.session.phase !== 'running' && this.session.phase !== 'countdown') this.previousTime = undefined
+    if (!this.session.isAdvancing) this.previousTime = undefined
     this.refresh()
   }
 

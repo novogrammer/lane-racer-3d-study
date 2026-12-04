@@ -11,7 +11,124 @@ function startRunning(session) {
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8)
 
-const createSession = () => new GameSession({ speed: 10, course: createCircleCourse(300) })
+const createSession = () => new GameSession({ initialSpeed: 10, speed: 10, course: createCircleCourse(300) })
+
+test('the default start stays at zero through countdown and counts acceleration time from GO', () => {
+  const session = new GameSession({ course: createCircleCourse(300), speed: 10 })
+  assert.equal(session.speed, 0)
+  assert.equal(session.isSlowed, false)
+  session.setReady()
+  session.begin()
+  session.advance(2.9)
+  assert.equal(session.speed, 0)
+  assert.equal(session.distance, 0)
+  assert.equal(session.elapsed, 0)
+  session.advance(0.1)
+  assert.equal(session.phase, 'running')
+  assert.equal(session.speed, 0)
+  session.advance(0.5)
+  near(session.elapsed, 0.5)
+  assert.ok(session.distance > 0 && session.distance < 5)
+  assert.ok(session.speed > 0 && session.speed < 10)
+  assert.equal(session.isSlowed, false)
+  const speed = session.speed
+  session.pause()
+  session.advance(100)
+  near(session.speed, speed)
+  session.resume()
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  assert.ok(session.elapsed > 30)
+  session.returnToTitle()
+  assert.equal(session.speed, 0)
+  session.begin()
+  session.advance(3)
+  assert.equal(session.speed, 0)
+  assert.equal(session.elapsed, 0)
+})
+
+test('finish motion advances only the view and speed while race time and lane remain fixed', () => {
+  const session = createSession()
+  session.setReady()
+  startRunning(session)
+  session.advance(30)
+  assert.equal(session.phase, 'result')
+  near(session.speed, 10)
+  near(session.viewDistance, 300)
+  session.moveLane(1)
+  session.advance(0.5)
+  near(session.speed, 7.5)
+  assert.ok(session.viewDistance > 300)
+  assert.equal(session.distance, 300)
+  near(session.elapsed, 30)
+  assert.equal(session.targetLane, 3)
+  session.advance(1.5)
+  assert.equal(session.speed, 0)
+  const stoppedDistance = session.viewDistance
+  session.advance(100)
+  assert.equal(session.viewDistance, stoppedDistance)
+  near(session.elapsed, 30)
+  session.returnToTitle()
+  assert.equal(session.viewDistance, 0)
+  assert.equal(session.speed, 10)
+})
+
+test('one large frame and split frames carry the same remaining time past the finish', () => {
+  const whole = createSession()
+  const split = createSession()
+  for (const session of [whole, split]) { session.setReady(); session.begin() }
+  whole.advance(33.5)
+  for (let i = 0; i < 1005; i++) split.advance(1 / 30)
+  assert.equal(whole.phase, 'result')
+  assert.equal(split.phase, 'result')
+  near(whole.elapsed, 30)
+  near(whole.speed, 7.5)
+  near(split.speed, whole.speed)
+  near(split.viewDistance, whole.viewDistance)
+})
+
+test('finish motion freezes while hidden or portrait and automatically continues on return', () => {
+  for (const [visible, portrait] of [[false, false], [true, true]]) {
+    const session = createSession()
+    session.setReady()
+    startRunning(session)
+    session.advance(30.5)
+    const distance = session.viewDistance
+    session.setEnvironment(visible, portrait)
+    assert.equal(session.phase, 'result')
+    assert.equal(session.isAdvancing, false)
+    session.advance(100)
+    near(session.speed, 7.5)
+    near(session.viewDistance, distance)
+    session.setEnvironment(true, false)
+    assert.equal(session.isAdvancing, true)
+    session.advance(0.5)
+    near(session.speed, 5)
+    near(session.elapsed, 30)
+  }
+})
+
+test('passing an unhit obstacle after finishing cannot change braking or the race result', () => {
+  const session = new GameSession({ initialSpeed: 10, speed: 10, course: createCircleCourse(300),
+    obstacles: [{ id: 'after-line', distance: 2, lane: 3, length: 0.1 }],
+    obstaclePenalty: { resistance: 1000, durationSeconds: 2 } })
+  session.setReady()
+  startRunning(session)
+  session.moveLane(1)
+  session.advance(1)
+  session.moveLane(-1)
+  session.advance(0.2)
+  while (session.phase === 'running') session.advance(1 / 120)
+  const time = session.elapsed
+  const speed = session.speed
+  const angle = session.laneAngle
+  session.moveLane(1)
+  session.advance(0.5)
+  near(session.speed, speed - 2.5)
+  assert.equal(session.isSlowed, false)
+  assert.equal(session.laneAngle, angle)
+  near(session.elapsed, time)
+})
 
 test('countdown shows three digits while distance, racing time and lane input stay frozen', () => {
   const session = createSession()
@@ -85,7 +202,7 @@ test('manual and environmental interruptions preserve fractional countdown until
 test('lanes randomize once at start, stay fixed through pause, and reroll on the next run', () => {
   const obstacles = Array.from({ length: 12 }, (_, i) => ({ id: String(i), distance: 10 + i * 20, lane: 3, length: 2 }))
   let draws = 0
-  const session = new GameSession({ course: createCircleCourse(300), speed: 10, obstacles,
+  const session = new GameSession({ initialSpeed: 10, course: createCircleCourse(300), speed: 10, obstacles,
     randomizeObstacleLanes: true }, () => ((draws++ % 7) + 0.5) / 7)
   assert.equal(session.begin(), false)
   assert.equal(draws, 0)
@@ -115,7 +232,7 @@ test('lanes randomize once at start, stay fixed through pause, and reroll on the
 })
 
 test('collision uses the randomized lane exposed to the view', () => {
-  const session = new GameSession({ course: createCircleCourse(300), speed: 10,
+  const session = new GameSession({ initialSpeed: 10, course: createCircleCourse(300), speed: 10,
     obstacles: [{ id: 'one', distance: 1, lane: 0, length: 1 }], randomizeObstacleLanes: true }, () => 4.5 / 7)
   session.setReady()
   startRunning(session)
@@ -126,7 +243,7 @@ test('collision uses the randomized lane exposed to the view', () => {
 })
 
 test('a new run resets hit IDs, speed and timed resistance after returning to title', () => {
-  const session = new GameSession({ speed: 10, course: createCircleCourse(300),
+  const session = new GameSession({ initialSpeed: 10, speed: 10, course: createCircleCourse(300),
     obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
   session.setReady()
   startRunning(session)

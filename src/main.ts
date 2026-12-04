@@ -21,6 +21,7 @@ const settings: GameSettings = {
   startDistance,
   lapSeconds: 30,
   driveAcceleration: 24,
+  finishStopSeconds: 2,
   laneMoveSeconds: 0.2,
   playerSize: 1.2,
   obstacles: [

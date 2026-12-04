@@ -14,7 +14,7 @@ function startRunning(session) {
 // Exercise the actual view update with a CPU camera, without creating a GPU renderer or browser.
 function createView(config = {}) {
   const course = config.course ?? createCircleCourse(480)
-  const session = new GameSession({ course, speed: 10, ...config })
+  const session = new GameSession({ course, speed: 10, initialSpeed: 10, ...config })
   const app = Object.create(GameApp.prototype)
   Object.assign(app, {
     course, session,
@@ -37,6 +37,30 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
+test('a standing start keeps countdown FOV at 60, widens with acceleration and resets to 60 on title return', () => {
+  const { app, session } = createView({ initialSpeed: 0 })
+  app.updateView()
+  assert.equal(app.camera.fov, 60)
+  session.setReady()
+  session.begin()
+  session.advance(2)
+  app.updateView()
+  assert.equal(app.camera.fov, 60)
+  session.advance(1)
+  app.updateView()
+  assert.equal(app.camera.fov, 60)
+  session.advance(0.5)
+  app.updateView()
+  assert.ok(app.camera.fov > 60 && app.camera.fov < 70)
+  session.advance(2)
+  app.updateView()
+  assert.equal(app.camera.fov, 70)
+  session.advance(100)
+  session.returnToTitle()
+  app.updateView()
+  assert.equal(app.camera.fov, 60)
+})
+
 test('animation timestamps advance countdown without counting preparation time as racing time', () => {
   const { app, session } = createView()
   session.setReady()
@@ -55,7 +79,35 @@ test('animation timestamps advance countdown without counting preparation time a
   assert.ok(Math.abs(session.elapsed - 0.5) < 1e-8)
 })
 
-test('FOV follows slowdown and recovery, freezes at pause and goal, and resets on title return', () => {
+test('result frames move the camera and lower FOV until stopping without changing the result time', () => {
+  const { app, session } = createView()
+  session.setReady()
+  session.begin()
+  app.previousTime = 0
+  app.advanceTo(51500)
+  app.updateView()
+  assert.equal(session.phase, 'result')
+  assert.ok(Math.abs(session.elapsed - 48) < 1e-8)
+  assert.ok(Math.abs(app.camera.fov - 67.5) < 1e-8)
+  const goalPosition = app.camera.position.clone()
+  app.advanceTo(52500)
+  app.updateView()
+  assert.ok(Math.abs(session.speed - 2.5) < 1e-8)
+  assert.ok(Math.abs(app.camera.fov - 62.5) < 1e-8)
+  assert.ok(app.camera.position.distanceTo(goalPosition) > 1)
+  assert.ok(Math.abs(session.elapsed - 48) < 1e-8)
+  app.advanceTo(53500)
+  app.updateView()
+  assert.equal(session.speed, 0)
+  assert.equal(app.camera.fov, 60)
+  assert.equal(app.previousTime, undefined)
+  const stoppedPosition = app.camera.position.clone()
+  app.advanceTo(100000)
+  app.updateView()
+  assert.deepEqual(app.camera.position.toArray(), stoppedPosition.toArray())
+})
+
+test('FOV follows slowdown and recovery, freezes at pause, reaches its minimum after finish and resets on title return', () => {
   const { app, session } = createView({ obstacles: [
     { id: 'start', distance: 1, lane: 3, length: 1 },
     { id: 'finish', distance: 479.5, lane: 3, length: 0.1 },

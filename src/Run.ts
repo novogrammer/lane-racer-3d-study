@@ -6,6 +6,7 @@ import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
 
 export interface RunConfig {
   readonly speed: number
+  readonly initialSpeed?: number
   readonly driveAcceleration?: number
   readonly course: Course
   readonly startDistance?: number
@@ -22,6 +23,7 @@ export class Run {
   private readonly driveAcceleration: number
   private speedValue: number
   private obstacleResistance = 0
+  private recoveringFromContact = false
   private resistanceSecondsValue = 0
   private readonly obstaclePenalty: ObstaclePenalty
   private readonly obstacles: { id: string; lane: number; from: number; to: number }[] = []
@@ -39,7 +41,10 @@ export class Run {
     const { speed, course } = config
     if (!Number.isFinite(speed) || speed <= 0) throw new Error('Run speed must be finite and positive.')
     this.normalSpeed = speed
-    this.speedValue = speed
+    this.speedValue = config.initialSpeed ?? 0
+    if (!Number.isFinite(this.speedValue) || this.speedValue < 0 || this.speedValue > speed) {
+      throw new Error('Initial speed must be finite and between zero and normal speed.')
+    }
     this.driveAcceleration = config.driveAcceleration ?? 24
     if (!Number.isFinite(this.driveAcceleration) || this.driveAcceleration <= 0) {
       throw new Error('Drive acceleration must be finite and positive.')
@@ -85,7 +90,7 @@ export class Run {
   }
 
   get speed(): number { return this.speedValue }
-  get isSlowed(): boolean { return this.obstacleResistance > 0 || this.speedValue < this.normalSpeed }
+  get isSlowed(): boolean { return this.recoveringFromContact }
   get resistanceSecondsLeft(): number { return this.resistanceSecondsValue }
 
   /** Additional deceleration; the caller controls when it starts and ends. */
@@ -94,6 +99,7 @@ export class Run {
       throw new Error('Obstacle resistance must be finite and non-negative.')
     }
     this.obstacleResistance = resistance
+    if (resistance > 0) this.recoveringFromContact = true
     this.resistanceSecondsValue = 0
   }
 
@@ -106,15 +112,21 @@ export class Run {
   }
 
   /** Keep fractional active time for the next 120 Hz simulation step. */
-  advance(delta: number): void {
-    if (this.statusValue !== 'running' || delta <= 0) return
+  advance(delta: number): number {
+    if (this.statusValue !== 'running' || delta <= 0) return 0
     if (!Number.isFinite(delta)) throw new Error('Run delta must be finite.')
     this.pendingTime += delta
-    while (this.pendingTime + 1e-12 >= Run.stepSeconds && this.statusValue === 'running') {
+    while (this.pendingTime + 1e-9 >= Run.stepSeconds && this.statusValue === 'running') {
+      const before = this.elapsedValue
       this.advanceStep()
+      if (this.distanceValue === this.courseLength) {
+        const remaining = Math.max(0, this.pendingTime - (this.elapsedValue - before))
+        this.pendingTime = 0
+        return remaining
+      }
       this.pendingTime = Math.max(0, this.pendingTime - Run.stepSeconds)
     }
-    if (this.distanceValue === this.courseLength) this.pendingTime = 0
+    return 0
   }
 
   private advanceStep(): void {
@@ -138,7 +150,10 @@ export class Run {
         this.obstacleResistance = 0
       }
     }
-    if (this.obstacleResistance === 0 && this.speedValue >= this.normalSpeed * 0.99) this.speedValue = this.normalSpeed
+    if (this.obstacleResistance === 0 && this.speedValue >= this.normalSpeed * 0.99) {
+      this.speedValue = this.normalSpeed
+      this.recoveringFromContact = false
+    }
 
     let sweptDistance = this.distanceValue
     this.lanes.advance(seconds, (lane, duration, includesEnd) => {
@@ -164,6 +179,7 @@ export class Run {
       if (overlapFrom > overlapTo
         || (overlapFrom === overlapTo && overlapFrom === to && from < to && !includesEnd)) continue
       this.hitIds.add(obstacle.id)
+      this.recoveringFromContact = true
       // Contacts found in this sweep affect speed from the following fixed step.
       this.obstacleResistance = this.obstaclePenalty.resistance
       this.resistanceSecondsValue = this.obstaclePenalty.durationSeconds
