@@ -12,6 +12,8 @@ import {
 import { LANE_ANGLES } from './Course.ts'
 import type { Course } from './Course.ts'
 
+export type CourseShape = 'half-pipe' | 'tube'
+
 export class CourseView {
   readonly object = new Group()
   private readonly geometries: BufferGeometry[] = []
@@ -19,7 +21,7 @@ export class CourseView {
   private readonly laneMaterial = new LineBasicMaterial({ color: 0xc9e0e5 })
   private disposed = false
 
-  constructor(course: Course) {
+  constructor(course: Course, shape: CourseShape = 'half-pipe') {
     // Include every section boundary, so straight/arc junctions have identical rings.
     const distances: number[] = []
     for (const section of course.sections) {
@@ -30,14 +32,16 @@ export class CourseView {
     }
     distances.push(course.length)
 
-    const radialSegments = 36
+    const tube = shape === 'tube'
+    const radialSegments = tube ? 72 : 36
+    const sweep = tube ? 2 * Math.PI : Math.PI
     const positions: number[] = []
     const normals: number[] = []
     const indices: number[] = []
     for (const distance of distances) {
       const frame = course.sample(distance)
       for (let j = 0; j <= radialSegments; j++) {
-        const angle = -Math.PI / 2 + Math.PI * j / radialSegments
+        const angle = tube && j === radialSegments ? -Math.PI / 2 : -Math.PI / 2 + sweep * j / radialSegments
         const point = course.pointAt(distance, angle)
         positions.push(point.x, point.y, point.z)
         normals.push(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)

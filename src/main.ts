@@ -5,6 +5,7 @@ import type { GameSettings } from './GameApp.ts'
 // Prototype values; these are tuning parameters, not final game specifications.
 const startDistance = 40
 const settings: GameSettings = {
+  courseShape: 'tube',
   course: {
     pipeRadius: 7,
     segments: [

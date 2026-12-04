@@ -9,6 +9,7 @@ import {
 import { Course } from './Course.ts'
 import type { CourseConfig } from './Course.ts'
 import { CourseView } from './CourseView.ts'
+import type { CourseShape } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
 import { GameSession } from './GameSession.ts'
 import { GameUI } from './GameUI.ts'
@@ -17,6 +18,7 @@ import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
 
 export interface GameSettings {
   course: CourseConfig
+  courseShape: CourseShape
   startDistance: number
   lapSeconds: number
   driveAcceleration: number
@@ -74,7 +76,7 @@ export class GameApp {
       randomizeObstacleLanes: true,
       obstaclePenalty: settings.obstaclePenalty,
     })
-    this.courseView = new CourseView(this.course)
+    this.courseView = new CourseView(this.course, settings.courseShape)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)

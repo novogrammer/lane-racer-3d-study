@@ -18,40 +18,54 @@ const course = new Course({
   ],
 })
 
-test('course mesh faces inward and has a matching closed seam', () => {
-  const view = new CourseView(course)
-  const mesh = view.object.children[0]
-  const positions = mesh.geometry.getAttribute('position')
-  const normals = mesh.geometry.getAttribute('normal')
-  const indices = mesh.geometry.getIndex()
-  const vertex = index => [positions.getX(index), positions.getY(index), positions.getZ(index)]
-  const subtract = (a, b) => a.map((value, i) => value - b[i])
-  for (let i = 0; i < indices.count; i += 3) {
-    const ia = indices.getX(i)
-    const a = vertex(ia)
-    const u = subtract(vertex(indices.getX(i + 1)), a)
-    const v = subtract(vertex(indices.getX(i + 2)), a)
-    const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-    const dot = cross[0] * normals.getX(ia) + cross[1] * normals.getY(ia) + cross[2] * normals.getZ(ia)
-    assert.ok(dot > 0, 'triangle must face the inner surface')
-  }
-  for (let j = 0; j < 37; j++) assert.deepEqual(vertex(j), vertex(positions.count - 37 + j))
-  view.dispose()
-})
+for (const shape of ['half-pipe', 'tube']) {
+  test(`${shape} mesh faces inward and has a matching closed seam`, () => {
+    const view = new CourseView(course, shape)
+    const mesh = view.object.children[0]
+    const positions = mesh.geometry.getAttribute('position')
+    const normals = mesh.geometry.getAttribute('normal')
+    const indices = mesh.geometry.getIndex()
+    const vertex = index => [positions.getX(index), positions.getY(index), positions.getZ(index)]
+    const subtract = (a, b) => a.map((value, i) => value - b[i])
+    for (let i = 0; i < indices.count; i += 3) {
+      const ia = indices.getX(i)
+      const a = vertex(ia)
+      const u = subtract(vertex(indices.getX(i + 1)), a)
+      const v = subtract(vertex(indices.getX(i + 2)), a)
+      const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const dot = cross[0] * normals.getX(ia) + cross[1] * normals.getY(ia) + cross[2] * normals.getZ(ia)
+      assert.ok(dot > 0, 'triangle must face the inner surface')
+    }
+    const stride = shape === 'tube' ? 73 : 37
+    for (let j = 0; j < stride; j++) assert.deepEqual(vertex(j), vertex(positions.count - stride + j))
+    if (shape === 'tube') {
+      for (let i = 0; i < positions.count; i += stride) {
+        assert.deepEqual(vertex(i), vertex(i + stride - 1))
+        assert.deepEqual([normals.getX(i), normals.getY(i), normals.getZ(i)],
+          [normals.getX(i + stride - 1), normals.getY(i + stride - 1), normals.getZ(i + stride - 1)])
+      }
+      assert.ok(Array.from(positions.array).filter((_, i) => i % 3 === 1).some(y => Math.abs(y - 14) < 1e-6))
+    }
+    assert.equal(view.object.children.length, 8, 'only the existing seven lane guides are drawn')
+    view.dispose()
+  })
+}
 
-test('course view releases its geometry and shared materials once, and detaches from the scene', () => {
-  const parent = new Group()
-  const view = new CourseView(course)
-  parent.add(view.object)
-  const resources = new Set(view.object.children.flatMap(object => [object.geometry, object.material]))
-  const disposeCounts = new Map()
-  for (const resource of resources) {
-    disposeCounts.set(resource, 0)
-    resource.addEventListener('dispose', () => disposeCounts.set(resource, disposeCounts.get(resource) + 1))
-  }
-  view.dispose()
-  view.dispose()
-  assert.equal(parent.children.length, 0)
-  assert.equal(view.object.children.length, 0)
-  for (const count of disposeCounts.values()) assert.equal(count, 1)
-})
+for (const shape of ['half-pipe', 'tube']) {
+  test(`${shape} view releases its resources once, and detaches from the scene`, () => {
+    const parent = new Group()
+    const view = new CourseView(course, shape)
+    parent.add(view.object)
+    const resources = new Set(view.object.children.flatMap(object => [object.geometry, object.material]))
+    const disposeCounts = new Map()
+    for (const resource of resources) {
+      disposeCounts.set(resource, 0)
+      resource.addEventListener('dispose', () => disposeCounts.set(resource, disposeCounts.get(resource) + 1))
+    }
+    view.dispose()
+    view.dispose()
+    assert.equal(parent.children.length, 0)
+    assert.equal(view.object.children.length, 0)
+    for (const count of disposeCounts.values()) assert.equal(count, 1)
+  })
+}
