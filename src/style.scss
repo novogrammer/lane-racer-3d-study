@@ -1,3 +1,7 @@
+// One design unit is 1px at a 400px-high game viewport.
+@function ui($size) {
+  @return calc(#{$size} * var(--ui-unit));
+}
 
 html,
 body {
@@ -13,6 +17,8 @@ body {
   isolation: isolate;
   width: 100%;
   height: 100dvh;
+  --ui-unit: 0.25dvh;
+  --ui-hud-unit: calc(1.5 * var(--ui-unit));
 }
 
 canvas {
@@ -23,19 +29,19 @@ canvas {
 
 .repository-link {
   position: absolute;
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: max(ui(12), env(safe-area-inset-bottom));
   left: 50%;
   z-index: 2;
   display: none;
-  padding: 8px 12px;
+  padding: ui(8) ui(12);
   transform: translateX(-50%);
   color: #fffaf0;
-  font: 900 14px 'Noto Sans JP', sans-serif;
-  text-underline-offset: 3px;
+  font: 900 ui(14) 'Noto Sans JP', sans-serif;
+  text-underline-offset: ui(3);
 
   &:focus-visible {
-    outline: 2px solid #ffb74b;
-    outline-offset: 2px;
+    outline: ui(2) solid #ffb74b;
+    outline-offset: ui(2);
   }
 }
 
@@ -47,8 +53,7 @@ canvas {
   --ui-ink: #fffaf0;
   --ui-accent: #ffb74b;
   --ui-dark: #17252c;
-  --ui-edge: clamp(12px, 3vmin, 28px);
-  --ui-control: clamp(48px, 12vmin, 76px);
+  --ui-edge: #{ui(12)};
 
   position: absolute;
   inset: 0;
@@ -69,26 +74,26 @@ canvas {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  min-height: 48px;
-  padding: 12px 28px;
-  border: 2px solid currentColor;
-  border-radius: 12px;
+  min-height: ui(48);
+  padding: ui(12) ui(28);
+  border: ui(2) solid currentColor;
+  border-radius: ui(12);
   background: var(--ui-dark);
   color: var(--ui-ink);
   font: inherit;
-  font-size: clamp(16px, 4vmin, 23px);
+  font-size: ui(16);
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 
   &:focus-visible {
-    outline: 3px solid var(--ui-accent);
-    outline-offset: 5px;
+    outline: ui(3) solid var(--ui-accent);
+    outline-offset: ui(5);
   }
 
   &:active:not(:disabled) {
-    transform: translateY(2px);
+    transform: translateY(ui(2));
   }
 
   &:disabled {
@@ -97,19 +102,22 @@ canvas {
   }
 
   svg {
-    width: 28px;
-    height: 28px;
+    width: ui(28);
+    height: ui(28);
   }
 }
 
 .game-primary {
-  min-width: min(240px, 80vw);
+  min-width: min(ui(240), 80vw);
   background: var(--ui-accent);
   border-color: var(--ui-accent);
   color: var(--ui-dark);
 }
 
 .game-hud {
+  --ui-unit: var(--ui-hud-unit);
+  --ui-control: #{ui(48)};
+
   position: absolute;
   inset: 0;
 }
@@ -124,9 +132,9 @@ canvas {
 .game-time {
   top: max(var(--ui-edge), env(safe-area-inset-top));
   left: max(var(--ui-edge), env(safe-area-inset-left));
-  font-size: clamp(28px, 7vmin, 44px);
+  font-size: ui(28);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 5px #000;
+  text-shadow: 0 ui(2) ui(5) #000;
 }
 
 .game-pause,
@@ -134,7 +142,7 @@ canvas {
 .game-right {
   width: var(--ui-control);
   height: var(--ui-control);
-  padding: 10px;
+  padding: ui(8);
 }
 
 .game-pause {
@@ -174,10 +182,10 @@ canvas {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(18px, 5vmin, 36px);
+  gap: ui(20);
   box-sizing: border-box;
-  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
-    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  padding: max(ui(20), env(safe-area-inset-top)) max(ui(20), env(safe-area-inset-right))
+    max(ui(20), env(safe-area-inset-bottom)) max(ui(20), env(safe-area-inset-left));
   background: rgb(0 0 0 / 50%);
   text-align: center;
   pointer-events: auto;
@@ -189,13 +197,13 @@ canvas {
 }
 
 .game-title h1 {
-  font-size: clamp(24px, 6vmin, 52px);
+  font-size: ui(24);
   font-weight: 900;
   text-wrap: balance;
 }
 
 .game-result-time {
-  font-size: clamp(48px, 15vmin, 96px);
+  font-size: ui(60);
   font-variant-numeric: tabular-nums;
 }
 
@@ -204,15 +212,15 @@ canvas {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: clamp(72px, 24vmin, 144px);
+  font-size: ui(96);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 3px 8px #000;
+  text-shadow: 0 ui(3) ui(8) #000;
 }
 
 .game-orientation {
   z-index: 2;
 
   p {
-    font-size: clamp(22px, 6vmin, 38px);
+    font-size: ui(24);
   }
 }
