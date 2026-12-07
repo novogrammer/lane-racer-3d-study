@@ -253,15 +253,20 @@ test('a late hit flash expires after the goal even if the car stops first, and f
   assert.equal(session.speed, 0)
   assert.equal(session.isHitFlashing, true)
   assert.equal(session.isAdvancing, true)
+  const player = session.player
+  assert.equal(player, session.run.player)
+  assert.equal(player, session.finishMotion.player)
   session.setEnvironment(false, false)
   session.advance(100)
   assert.equal(session.isHitFlashing, true)
   session.setEnvironment(true, false)
   session.advance(0.5)
+  assert.equal(session.player, player)
   assert.equal(session.isHitFlashing, false)
   assert.equal(session.isAdvancing, false)
   session.returnToTitle()
   assert.equal(session.isHitFlashing, false)
+  assert.notEqual(session.player, player)
 })
 
 test('a new run resets hit IDs, speed and timed resistance after returning to title', () => {

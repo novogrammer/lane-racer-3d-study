@@ -4,6 +4,7 @@ import type { LaneDirection } from './LaneMovement.ts'
 import { LANE_ANGLES } from './Course.ts'
 import type { ObstacleConfig } from './Obstacle.ts'
 import { FinishMotion } from './FinishMotion.ts'
+import type { Player } from './Player.ts'
 
 export interface GameSessionConfig extends RunConfig {
   readonly randomizeObstacleLanes?: boolean
@@ -19,7 +20,6 @@ export class GameSession {
   private obstaclesValue: readonly ObstacleConfig[]
   private run: Run
   private finishMotion: FinishMotion | undefined
-  private finishFlashSeconds = 0
   private readonly finishStopSeconds: number
   private phaseValue: GamePhase = 'title'
   private resumePhase: 'countdown' | 'running' = 'running'
@@ -43,20 +43,19 @@ export class GameSession {
   get distance(): number { return this.run.distance }
   get viewDistance(): number { return this.finishMotion?.distance ?? this.run.distance }
   get elapsed(): number { return this.run.elapsed }
-  get speed(): number { return this.finishMotion?.speed ?? this.run.speed }
+  get player(): Player { return this.run.player }
+  get speed(): number { return this.player.speed }
   get isAdvancing(): boolean {
     return this.canPlay && (this.phaseValue === 'countdown' || this.phaseValue === 'running'
       || (this.phaseValue === 'result' && (this.speed > 0 || this.isHitFlashing)))
   }
-  get isSlowed(): boolean { return this.run.isSlowed }
-  get isHitFlashing(): boolean {
-    return (this.phaseValue === 'result' ? this.finishFlashSeconds : this.run.hitFlashSecondsLeft) > 1e-9
-  }
+  get isSlowed(): boolean { return this.player.isSlowed }
+  get isHitFlashing(): boolean { return this.player.isHitFlashing }
   get hitCount(): number { return this.run.hitCount }
   get obstacles(): readonly ObstacleConfig[] { return this.obstaclesValue }
-  get lane(): number { return this.run.lane }
-  get targetLane(): number { return this.run.targetLane }
-  get laneAngle(): number { return this.run.laneAngle }
+  get lane(): number { return this.player.lane }
+  get targetLane(): number { return this.player.targetLane }
+  get laneAngle(): number { return this.player.laneAngle }
   get portrait(): boolean { return this.portraitValue }
   get canPlay(): boolean { return this.readyValue && this.visibleValue && !this.portraitValue }
 
@@ -79,7 +78,6 @@ export class GameSession {
     }
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
     this.finishMotion = undefined
-    this.finishFlashSeconds = 0
     this.countdownSeconds = 3
     this.phaseValue = 'countdown'
     return true
@@ -90,7 +88,6 @@ export class GameSession {
     if (!Number.isFinite(delta)) throw new Error('Session delta must be finite.')
     if (this.phaseValue === 'result') {
       this.finishMotion!.advance(delta)
-      this.finishFlashSeconds = Math.max(0, this.finishFlashSeconds - delta)
       return
     }
     if (this.phaseValue === 'countdown') {
@@ -107,12 +104,10 @@ export class GameSession {
         course: this.runConfig.course,
         startDistance: this.runConfig.startDistance ?? 0,
         distance: this.run.distance,
-        speed: this.run.speed,
+        player: this.player,
         deceleration: this.runConfig.speed / this.finishStopSeconds,
-        lane: this.run.lane,
       })
       this.phaseValue = 'result'
-      this.finishFlashSeconds = Math.max(0, this.run.hitFlashSecondsLeft - remaining)
       this.finishMotion.advance(remaining)
     }
   }
@@ -139,7 +134,6 @@ export class GameSession {
     if (this.phaseValue !== 'result') return
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
     this.finishMotion = undefined
-    this.finishFlashSeconds = 0
     this.countdownSeconds = 0
     this.phaseValue = 'title'
   }
