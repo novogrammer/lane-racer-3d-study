@@ -56,6 +56,7 @@ export class GameApp {
     count: new URL('./assets/audio/count.mp3', import.meta.url).href,
     bgm: new URL('./assets/audio/bgm-loop.mp3', import.meta.url).href,
     goal: new URL('./assets/audio/goal.mp3', import.meta.url).href,
+    hit: new URL('./assets/audio/hit.mp3', import.meta.url).href,
   })
   private readonly ui: GameUI
   private readonly scene = new Scene()
@@ -94,6 +95,7 @@ export class GameApp {
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
+    this.camera.add(this.audio.listener)
     this.scene.background = new Color(0x17252c)
     this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object)
     this.updateView()

@@ -48,6 +48,7 @@ export class GameSession {
       || (this.phaseValue === 'result' && this.speed > 0))
   }
   get isSlowed(): boolean { return this.run.isSlowed }
+  get hitCount(): number { return this.run.hitCount }
   get obstacles(): readonly ObstacleConfig[] { return this.obstaclesValue }
   get lane(): number { return this.run.lane }
   get targetLane(): number { return this.run.targetLane }

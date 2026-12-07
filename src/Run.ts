@@ -91,6 +91,7 @@ export class Run {
 
   get speed(): number { return this.speedValue }
   get isSlowed(): boolean { return this.recoveringFromContact }
+  get hitCount(): number { return this.hitIds.size }
   get resistanceSecondsLeft(): number { return this.resistanceSecondsValue }
 
   /** Additional deceleration; the caller controls when it starts and ends. */

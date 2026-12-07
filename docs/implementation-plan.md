@@ -19,7 +19,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | `src/Run.ts` | `Run`がCourse・開始位置・通常速度・現在速度・加速係数・追加抵抗・残り時間・障害物の判定区間・接触済みIDと走行状態を保持し、`advance(delta)`で速度・距離・計時・1周到達を更新、`pause()`・`resume()`で停止・再開 |
 | `src/LaneMovement.ts` | `LaneMovement`が最終目標、進行中の到着先、移動経過時間と現在角度・所属レーンを管理。`Run`が所有 |
 | `src/GameSession.ts` | `GameSession`がタイトル・走行・一時停止・結果の遷移、Runの初期化、スタート時の障害物レーン抽選、環境による再開条件を管理 |
-| `src/GameAudio.ts` | `GameAudio`が3素材の読み込み、音源と再生時計、一時停止・再開、ゴール時のフェードと解放を所有 |
+| `src/GameAudio.ts` | `GameAudio`が4素材の読み込み、音源と再生時計、一時停止・再開、ゴール時のフェードと解放を所有 |
 | `src/GameUI.ts` | `GameUI`がDOMの生成・表示切替・操作・フォーカスを所有し、`dispose()`でDOMと購読を破棄 |
 | `src/GameApp.ts` | `GameApp`がレンダラー、光源、カメラ、各View、サイズ監視、イベントとループを所有 |
 | `src/main.ts` | 調整用設定、`GameApp`の起動とHMR時の破棄 |
@@ -587,14 +587,15 @@ camera.up      = U
 
 ## 12. 音の再生（実装済み）
 
-`GameAudio`がWeb AudioのAudioContext、デコード済みAudioBuffer、再生用AudioBufferSourceNode、BGM用GainNodeを所有する。`GameApp`から`new URL(..., import.meta.url)`で`src/assets/audio/count.mp3`・`bgm-loop.mp3`・`goal.mp3`を参照し、Viteのビルドで出力先のURLへ解決する。イントロは設けない。
+`GameAudio`がThree.jsの`AudioListener`、4個の非位置依存の`Audio`、`AudioLoader`を所有する。音源の生成・再生・ループ・停止とデコード済みバッファの保持はThree.jsへ任せる。`GameApp`のカメラにListenerを追加する。`GameApp`から`new URL(..., import.meta.url)`で`src/assets/audio/count.mp3`・`bgm-loop.mp3`・`goal.mp3`・`hit.mp3`を参照し、Viteのビルドで出力先のURLへ解決する。イントロは設けない。
 
-描画準備中に3素材を並行して取得・デコードし、完了後にスタート可能にする。読み込み失敗は既存の起動エラー処理へ伝える。`GameApp.refresh()`から`audio.sync(session)`を呼ぶ。スタート・再開ボタンから同期的にこの処理へ入り、ユーザー操作内でAudioContextをresumeする。
+描画準備中に`AudioLoader.loadAsync()`で4素材を並行して取得・デコードし、`Audio.setBuffer()`で設定してからスタート可能にする。全リクエストの完了を待って、読み込み失敗は既存の起動エラー処理へ伝える。`GameApp.refresh()`から`audio.sync(session)`を呼ぶ。スタート・再開ボタンから同期的にこの処理へ入り、ユーザー操作内でAudioContextをresumeする。
 
-- スタート時にカウント音を1回再生し、同じAudioContextの時計で3秒後にBGMのループ開始を予約する。`GameSession.countdownElapsed`で途中のカウントダウンから同期する場合の開始オフセットと残り時間も取得できる。GOを含むカウント音の余韻はそのまま再生する。
+- スタート時にカウント音を`Audio.play()`で1回再生し、`bgm.setLoop(true)`と`bgm.play(3)`で3秒後にBGMのループ開始を予約する。`GameSession.countdownElapsed`で途中のカウントダウンから同期する場合の開始オフセットと残り時間も取得できる。GOを含むカウント音の余韻はそのまま再生する。
 - 通常音量は100％（ゲイン1）。正規化・素材ごとの音量補正は行わない。
 - 手動の一時停止、非表示、フォーカス喪失、縦持ちではAudioContextをsuspendし、再開条件を満たしたらresumeする。予約済みのBGM開始、各音の再生位置、BGMのフェードも音声時計とともに止まる。走行・カウントダウンは再開ボタン、結果では環境の復帰に連動する。
-- 結果への遷移でゴール音を1回だけ再生し、BGMのゲインを1から0へ2秒間で線形に下げ、同時刻にBGMの音源を停止する。結果の毎フレームの更新では鳴らし直さない。ゴール音は自然な終端まで再生する。音声時計は車が停止した後も進む。
-- タイトル復帰で全音源を停止・切断して再生フラグを初期化し、次のプレイは新しい音源で開始する。終了時には音源とGainNodeを切断し、バッファ参照を解放してAudioContextをcloseする。
+- `Run.hitCount`が接触済みID数を返し、`GameSession.hitCount`から公開する。`GameAudio.sync()`で前回より増えたら`hit`のAudioを停止・切断して先頭から1回再生する。減速・回復状態の変化では判断しないため、同じ障害物との重なりや回復後の重複再生を防ぎ、別の障害物への接触を検出できる。複数接触を1更新で検出した場合は1回にまとめる。接触音は100％・非位置依存で、ポーズ時は他の音と同じ時計で停止する。ゴール後は接触数が増えないため新しい接触音を鳴らさず、再生中の余韻は自然な終端まで残す。タイトル復帰で音と前回の接触数を初期化し、次のプレイで同じ障害物への接触も再び鳴らせる。
+- 結果への遷移でゴール音を1回だけ再生し、公開されている`Audio.gain.gain`を1から0へ2秒間で線形に下げ、`bgm.stop(2)`で同時刻にBGMの音源を停止する。結果の毎フレームの更新では鳴らし直さない。ゴール音は自然な終端まで再生する。音声時計は車が停止した後も進む。
+- タイトル復帰で各`Audio.stop()`・`disconnect()`を呼び、オフセットと再生フラグを初期化する。ゲインの予約済みフェードも取り消して100％へ戻す。次のプレイでは同じAudioオブジェクトを使い、新しい内部音源で再生する。終了時は各AudioのゲインとListenerのゲインを切断し、Audioオブジェクトへの参照を解放してListenerをカメラから外す。AudioContextはThree.jsの共有管理なのでcloseせず、次の起動やHMRでも再利用できる状態に保つ。
 
-自動テストでは実際のGameSessionとAudioContextのテスト用実装を組み合わせ、3秒後のBGM予約、通常音量、一時停止・非表示・縦持ちからの再開、ゴール音の重複防止、2秒のフェード、車停止後の余韻、タイトル復帰・再走行、終了時の解放、カウントダウン途中の同期を確認する。ビルドでは3個のMP3の出力も確認する。ブラウザーでの再生・試聴、GOの同期、MP3のループの継ぎ目、スマートフォンでの再生許可・中断復帰は未確認。
+自動テストでは実際のGameSession・Three.jsのAudio／AudioListener／AudioLoaderとAudioContextのテスト用実装を組み合わせ、3秒後のBGM予約、通常音量、一時停止・非表示・縦持ちからの再開、ゴール音の重複防止、2秒のフェード、車停止後の余韻、タイトル復帰・再走行、終了時の解放と共有AudioContextの維持、カウントダウン途中の同期を確認する。接触音は同一障害物の重複防止、別障害物での鳴らし直し、非所属レーンでの回避、ポーズ、ゴール後の新規再生防止、再走行、1更新内の複数接触と回復後の検出を確認する。ビルドでは4個のMP3の出力も確認する。ブラウザーでの再生・試聴、GOの同期、MP3のループの継ぎ目、スマートフォンでの再生許可・中断復帰は未確認。

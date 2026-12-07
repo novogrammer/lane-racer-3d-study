@@ -1,35 +1,42 @@
+import { Audio, AudioListener, AudioLoader } from 'three/webgpu'
 import type { GameSession } from './GameSession.ts'
 
 export interface AudioSources {
   count: string
   bgm: string
   goal: string
+  hit: string
 }
 
 /** Owns decoded clips, playback nodes and a clock that can pause with the game. */
 export class GameAudio {
+  readonly listener: AudioListener
   private readonly context: AudioContext
   private readonly urls: AudioSources
-  private readonly buffers = new Map<keyof AudioSources, AudioBuffer>()
-  private readonly sources = new Set<AudioBufferSourceNode>()
-  private bgmGain: GainNode | undefined
+  private readonly loader: AudioLoader
+  private readonly sounds = new Map<keyof AudioSources, Audio>()
   private active = false
   private started = false
   private finished = false
+  private lastHitCount = 0
   private disposed = false
 
-  constructor(urls: AudioSources, context = new AudioContext()) {
+  constructor(urls: AudioSources, listener = new AudioListener(), loader = new AudioLoader()) {
     this.urls = urls
-    this.context = context
+    this.listener = listener
+    this.context = listener.context
+    this.loader = loader
+    for (const key of ['count', 'bgm', 'goal', 'hit'] as const) this.sounds.set(key, new Audio(listener))
+    this.sounds.get('bgm')!.setLoop(true)
   }
 
   async load(): Promise<void> {
-    await Promise.all((Object.keys(this.urls) as (keyof AudioSources)[]).map(async key => {
-      const response = await fetch(this.urls[key])
-      if (!response.ok) throw new Error(`Could not load audio: ${this.urls[key]}`)
-      const buffer = await this.context.decodeAudioData(await response.arrayBuffer())
-      this.buffers.set(key, buffer)
+    // Wait for every request to settle so teardown cannot race pending decodes.
+    const results = await Promise.allSettled((Object.keys(this.urls) as (keyof AudioSources)[]).map(async key => {
+      this.sounds.get(key)!.setBuffer(await this.loader.loadAsync(this.urls[key]))
     }))
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure?.status === 'rejected') throw failure.reason
   }
 
   sync(session: GameSession): void {
@@ -43,22 +50,26 @@ export class GameAudio {
     if (!this.active) return
     if (!this.started) {
       this.started = true
-      const now = this.context.currentTime
       const remaining = session.phase === 'countdown' ? 3 - session.countdownElapsed : 0
-      if (session.phase === 'countdown') this.play('count', now, session.countdownElapsed)
-      this.bgmGain = this.context.createGain()
-      this.bgmGain.gain.value = 1
-      this.bgmGain.connect(this.context.destination)
-      this.play('bgm', now + remaining, session.elapsed, this.bgmGain, true)
+      if (session.phase === 'countdown') this.play('count', 0, session.countdownElapsed)
+      this.play('bgm', remaining, session.elapsed)
+    }
+    if (session.hitCount > this.lastHitCount) {
+      this.lastHitCount = session.hitCount
+      // Reuse one sound; a new contact restarts it instead of stacking voices.
+      const hit = this.sounds.get('hit')!
+      hit.stop()
+      hit.disconnect()
+      this.play('hit')
     }
     if (session.phase === 'result' && !this.finished) {
       this.finished = true
       const now = this.context.currentTime
-      this.play('goal', now)
-      this.bgmGain!.gain.setValueAtTime(1, now)
-      this.bgmGain!.gain.linearRampToValueAtTime(0, now + 2)
+      this.play('goal')
+      this.sounds.get('bgm')!.gain.gain.setValueAtTime(1, now)
+      this.sounds.get('bgm')!.gain.gain.linearRampToValueAtTime(0, now + 2)
       // Stop only the BGM; the goal clip may have a longer natural tail.
-      for (const source of this.sources) if (source.loop) source.stop(now + 2)
+      this.sounds.get('bgm')!.stop(2)
     }
   }
 
@@ -66,8 +77,13 @@ export class GameAudio {
     if (this.disposed) return
     this.disposed = true
     this.stop()
-    this.buffers.clear()
-    await this.context.close()
+    for (const sound of this.sounds.values()) {
+      sound.gain.disconnect()
+    }
+    this.sounds.clear()
+    this.listener.removeFromParent()
+    this.listener.gain.disconnect()
+    // Three.js shares this context; keep it usable by the next app/HMR instance.
   }
 
   private setActive(active: boolean): void {
@@ -78,31 +94,24 @@ export class GameAudio {
     void change.catch(error => console.warn('Could not change audio playback state.', error))
   }
 
-  private play(key: keyof AudioSources, when: number, offset = 0, output: AudioNode = this.context.destination, loop = false): void {
-    const buffer = this.buffers.get(key)!
-    if (!loop && offset >= buffer.duration) return
-    const source = this.context.createBufferSource()
-    source.buffer = buffer
-    source.loop = loop
-    source.connect(output)
-    source.onended = () => {
-      source.disconnect()
-      this.sources.delete(source)
-    }
-    this.sources.add(source)
-    source.start(when, loop ? offset % buffer.duration : offset)
+  private play(key: keyof AudioSources, delay = 0, offset = 0): void {
+    const sound = this.sounds.get(key)!
+    if (!sound.loop && offset >= sound.buffer!.duration) return
+    sound.offset = sound.loop ? offset % sound.buffer!.duration : offset
+    sound.play(delay)
   }
 
   private stop(): void {
-    for (const source of this.sources) {
-      source.onended = null
-      source.stop()
-      source.disconnect()
+    if (!this.started) return
+    for (const sound of this.sounds.values()) {
+      sound.stop()
+      sound.disconnect()
+      sound.offset = 0
+      sound.gain.gain.cancelScheduledValues(this.context.currentTime)
+      sound.gain.gain.setValueAtTime(1, this.context.currentTime)
     }
-    this.sources.clear()
-    this.bgmGain?.disconnect()
-    this.bgmGain = undefined
     this.started = false
     this.finished = false
+    this.lastHitCount = 0
   }
 }
