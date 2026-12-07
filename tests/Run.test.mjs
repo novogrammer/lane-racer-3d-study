@@ -171,7 +171,7 @@ test('obstacle distance wraps across the course seam and start/finish interval',
     run.advance(100)
     assert.equal(run.status, 'finished')
     assert.equal(run.resistanceSecondsLeft, 0)
-    assert.equal(run.speed, 10)
+    assert.equal(run.speed, 0)
   }
 })
 
@@ -306,7 +306,7 @@ test('acceleration is configurable and invalid coefficients are rejected', () =>
   near(fast.speed, run.speed * 2)
 })
 
-test('a full lap stops at the finish with the same time at different frame rates', () => {
+test('a full lap fixes its result at the same time across frame rates and keeps updating after the goal', () => {
   for (const delta of [1 / 30, 1 / 60, 1 / 144, 0.7, 31]) {
     const state = steadyRun({ speed: courseLength / 30, course })
     for (let i = 0; i < 5000 && state.status === 'running'; i++) {
@@ -508,4 +508,85 @@ test('finish inside a curve clips both time and an unfinished lane change', () =
   const finalAngle = run.laneAngle
   run.advance(100)
   assert.equal(run.laneAngle, finalAngle)
+})
+
+// Enter the finishing phase through real race updates, without copying Player state.
+function finishedRun(lane = 3) {
+  const run = steadyRun({ course: createCircleCourse(80), speed: 10 })
+  for (let i = 0; i < Math.abs(lane - 3); i++) run.moveLane(lane > 3 ? 1 : -1)
+  while (run.phase === 'racing') run.advance(Run.stepSeconds)
+  return run
+}
+
+test('post-goal braking stops at constant deceleration and leaves race records unchanged', () => {
+  const run = finishedRun()
+  const player = run.player
+  const time = run.elapsed
+  const distance = run.viewDistance
+  const speed = run.speed
+  const hits = run.hitCount
+  const angle = run.laneAngle
+  run.moveLane(1)
+  run.advance(0.5)
+  near(run.speed, speed - 2.5)
+  assert.equal(run.player, player)
+  near(run.elapsed, time)
+  assert.equal(run.distance, 80)
+  assert.equal(run.hitCount, hits)
+  assert.equal(run.laneAngle, angle)
+  run.advance(1.5)
+  assert.equal(run.speed, 0)
+  near(run.viewDistance - distance, speed * speed / 10, speed / 120 + 1e-8)
+  const stopped = run.viewDistance
+  run.advance(1)
+  assert.equal(run.viewDistance, stopped)
+})
+
+test('a step crossing the goal has the same post-goal result across frame intervals', () => {
+  const config = { course: createCircleCourse(80.03), speed: 10 }
+  const whole = steadyRun(config)
+  const split = steadyRun(config)
+  whole.advance(9)
+  for (let i = 0; i < 1296; i++) split.advance(1 / 144)
+  assert.equal(whole.phase, 'finishing')
+  near(whole.elapsed, 8.003)
+  near(whole.speed, split.speed)
+  near(whole.viewDistance, split.viewDistance)
+  near(whole.elapsed, split.elapsed)
+  assert.ok(whole.viewDistance > whole.distance)
+})
+
+test('curve correction affects post-goal distance, while braking acts only on speed', () => {
+  const inner = finishedRun(4)
+  const outer = finishedRun(2)
+  const innerBefore = inner.viewDistance
+  const outerBefore = outer.viewDistance
+  const innerSpeed = inner.speed
+  const outerSpeed = outer.speed
+  inner.advance(0.5)
+  outer.advance(0.5)
+  near(inner.speed, innerSpeed - 2.5)
+  near(outer.speed, outerSpeed - 2.5)
+  assert.ok(inner.viewDistance - innerBefore > outer.viewDistance - outerBefore)
+})
+
+test('run keeps updating Player after stopping and after the flash expires', () => {
+  const run = finishedRun()
+  run.advance(2)
+  const player = run.player
+  let updates = 0
+  const advance = player.advanceAfterFinish.bind(player)
+  player.advanceAfterFinish = (...args) => { updates++; advance(...args) }
+  player.hit()
+  run.advance(0.5)
+  assert.equal(player.isHitFlashing, false)
+  assert.equal(updates, 60)
+  const distance = run.viewDistance
+  run.advance(0.25)
+  assert.equal(updates, 90)
+  assert.equal(run.viewDistance, distance)
+  run.advance(1 / 240)
+  assert.equal(updates, 90)
+  run.advance(1 / 240)
+  assert.equal(updates, 91)
 })

@@ -50,3 +50,12 @@ test('the same player brakes after finishing, keeps lane movement frozen and exp
   assert.equal(player.isHitFlashing, false)
   assert.equal(player.laneAngle, angle)
 })
+
+
+test('constant finish deceleration stops full speed in two seconds and half speed in one', () => {
+  for (const speed of [10, 5]) {
+    const player = new Player({ speed: 10, initialSpeed: speed })
+    for (let i = 0; i < speed / 5 * 120; i++) player.advanceAfterFinish(1 / 120, 5)
+    assert.equal(player.speed, 0)
+  }
+})

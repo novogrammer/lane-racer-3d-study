@@ -308,7 +308,7 @@ test('a late hit flash expires after the goal even if the car stops first, and f
   assert.equal(session.isAdvancing, true)
   const player = session.player
   assert.equal(player, session.run.player)
-  assert.equal(player, session.finishMotion.player)
+  assert.equal(session.run.phase, 'finishing')
   session.setEnvironment(false, false)
   session.advance(100)
   assert.equal(session.isHitFlashing, true)

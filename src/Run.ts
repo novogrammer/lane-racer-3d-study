@@ -8,10 +8,12 @@ import type { ObstacleConfig } from './Obstacle.ts'
 export interface RunConfig extends PlayerConfig {
   readonly course: Course
   readonly startDistance?: number
+  readonly finishStopSeconds?: number
   readonly obstacles?: readonly ObstacleConfig[]
 }
 
 export type RunStatus = 'running' | 'paused' | 'finished'
+export type RunPhase = 'racing' | 'finishing'
 
 export class Run {
   static readonly stepSeconds = 1 / 120
@@ -24,11 +26,16 @@ export class Run {
   private pendingTime = 0
   private distanceValue = 0
   private elapsedValue = 0
-  private statusValue: RunStatus = 'running'
+  private phaseValue: RunPhase = 'racing'
+  private paused = false
+  private readonly finishDeceleration: number
 
   constructor(config: RunConfig) {
     const { course } = config
     this.player = new Player(config)
+    const finishStopSeconds = config.finishStopSeconds ?? 2
+    if (!Number.isFinite(finishStopSeconds) || finishStopSeconds <= 0) throw new Error('Finish stop time must be finite and positive.')
+    this.finishDeceleration = config.speed / finishStopSeconds
     this.course = course
     this.courseLength = course.length
     this.startDistance = config.startDistance ?? 0
@@ -52,15 +59,18 @@ export class Run {
   }
 
   get distance(): number {
-    return this.distanceValue
+    return Math.min(this.distanceValue, this.courseLength)
   }
+
+  get viewDistance(): number { return this.distanceValue }
+  get phase(): RunPhase { return this.phaseValue }
 
   get elapsed(): number {
     return this.elapsedValue
   }
 
   get status(): RunStatus {
-    return this.statusValue
+    return this.paused ? 'paused' : this.phaseValue === 'racing' ? 'running' : 'finished'
   }
 
   get speed(): number { return this.player.speed }
@@ -76,35 +86,41 @@ export class Run {
   get laneAngle(): number { return this.player.laneAngle }
 
   moveLane(direction: LaneDirection): void {
-    if (this.statusValue === 'running') this.player.moveLane(direction)
+    if (!this.paused && this.phaseValue === 'racing') this.player.moveLane(direction)
   }
 
-  /** Keep fractional active time for the next 120 Hz simulation step. */
-  advance(delta: number): number {
-    if (this.statusValue !== 'running' || delta <= 0) return 0
+  /** One clock for both racing and post-goal updates. */
+  advance(delta: number): void {
+    if (this.paused || delta <= 0) return
     if (!Number.isFinite(delta)) throw new Error('Run delta must be finite.')
     this.pendingTime += delta
-    while (this.pendingTime + 1e-9 >= Run.stepSeconds && this.statusValue === 'running') {
-      const before = this.elapsedValue
+    while (this.pendingTime + 1e-9 >= Run.stepSeconds) {
       this.advanceStep()
-      if (this.distanceValue === this.courseLength) {
-        const remaining = Math.max(0, this.pendingTime - (this.elapsedValue - before))
-        this.pendingTime = 0
-        return remaining
-      }
       this.pendingTime = Math.max(0, this.pendingTime - Run.stepSeconds)
     }
-    return 0
   }
 
   private advanceStep(): void {
+    if (this.phaseValue === 'racing') {
+      const consumed = this.advanceRacing(Run.stepSeconds)
+      if (consumed < Run.stepSeconds) this.advanceFinishing(Run.stepSeconds - consumed)
+    } else {
+      this.advanceFinishing(Run.stepSeconds)
+    }
+  }
+
+  private progressSpeed(): number {
     const location = this.course.locate(this.startDistance + this.distanceValue)
     const curvature = this.course.sections[location.sectionIndex].curvature
     const offset = this.course.config.pipeRadius * Math.sin(LANE_ANGLES[this.player.lane])
-    const progressSpeed = this.player.speed / (1 - curvature * offset)
+    return this.player.speed / (1 - curvature * offset)
+  }
+
+  private advanceRacing(stepSeconds: number): number {
+    const progressSpeed = this.progressSpeed()
     const distanceLeft = Math.max(0, this.courseLength - this.distanceValue)
-    const finishes = progressSpeed > 0 && progressSpeed * Run.stepSeconds >= distanceLeft
-    const seconds = finishes ? distanceLeft / progressSpeed : Run.stepSeconds
+    const finishes = progressSpeed > 0 && progressSpeed * stepSeconds >= distanceLeft
+    const seconds = finishes ? distanceLeft / progressSpeed : stepSeconds
     // Progress uses speed at the start of this step (explicit Euler).
     let sweptDistance = this.distanceValue
     this.player.advanceDriving(seconds, (lane, duration, includesEnd) => {
@@ -118,8 +134,17 @@ export class Run {
     this.checkContacts(this.player.lane, this.distanceValue, this.distanceValue, true)
     if (finishes) {
       this.distanceValue = this.courseLength
-      this.statusValue = 'finished'
+      this.phaseValue = 'finishing'
     }
+    return seconds
+  }
+
+  private advanceFinishing(seconds: number): void {
+    if (this.player.speed > 0) {
+      const movingSeconds = Math.min(seconds, this.player.speed / this.finishDeceleration)
+      this.distanceValue += this.progressSpeed() * movingSeconds
+    }
+    this.player.advanceAfterFinish(seconds, this.finishDeceleration)
   }
 
   private checkContacts(lane: number, from: number, to: number, includesEnd: boolean): void {
@@ -136,10 +161,10 @@ export class Run {
   }
 
   pause(): void {
-    if (this.statusValue === 'running') this.statusValue = 'paused'
+    if (this.phaseValue === 'racing') this.paused = true
   }
 
   resume(): void {
-    if (this.statusValue === 'paused') this.statusValue = 'running'
+    this.paused = false
   }
 }
