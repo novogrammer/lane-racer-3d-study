@@ -50,3 +50,24 @@ test('curve correction changes distance but not braking acceleration', () => {
   near(outer.speed, 7.5)
   assert.ok(inner.distance > outer.distance)
 })
+
+test('player keeps receiving fixed updates after stopping and after the flash expires', () => {
+  const player = new Player({ speed: 10, initialSpeed: 0 })
+  const motion = createMotion({ player })
+  let updates = 0
+  const advance = player.advanceAfterFinish.bind(player)
+  player.advanceAfterFinish = (...args) => { updates++; advance(...args) }
+  player.hit()
+  motion.advance(0.5)
+  assert.equal(player.isHitFlashing, false)
+  assert.equal(updates, 60)
+  const distance = motion.distance
+  motion.advance(0.25)
+  assert.equal(updates, 90)
+  assert.equal(motion.distance, distance)
+  assert.equal(player.speed, 0)
+  motion.advance(1 / 240)
+  assert.equal(updates, 90)
+  motion.advance(1 / 240)
+  assert.equal(updates, 91)
+})

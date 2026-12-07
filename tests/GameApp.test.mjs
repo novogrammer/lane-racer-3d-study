@@ -205,7 +205,7 @@ test('result frames move the camera and lower FOV until stopping without changin
   app.updateView()
   assert.equal(session.speed, 0)
   assert.equal(app.camera.fov, 60)
-  assert.equal(app.previousTime, undefined)
+  assert.equal(app.previousTime, 53500)
   const stoppedPosition = app.camera.position.clone()
   app.advanceTo(100000)
   app.updateView()

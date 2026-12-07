@@ -263,7 +263,7 @@ test('a late hit flash expires after the goal even if the car stops first, and f
   session.advance(0.5)
   assert.equal(session.player, player)
   assert.equal(session.isHitFlashing, false)
-  assert.equal(session.isAdvancing, false)
+  assert.equal(session.isAdvancing, true)
   session.returnToTitle()
   assert.equal(session.isHitFlashing, false)
   assert.notEqual(session.player, player)

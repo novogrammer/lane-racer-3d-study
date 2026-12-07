@@ -35,18 +35,18 @@ export class FinishMotion {
   get speed(): number { return this.player.speed }
 
   advance(delta: number): void {
-    if ((this.player.speed === 0 && !this.player.isHitFlashing) || delta <= 0) return
+    if (delta <= 0) return
     if (!Number.isFinite(delta)) throw new Error('Finish delta must be finite.')
     this.pendingTime += delta
-    while (this.pendingTime + 1e-9 >= Run.stepSeconds && (this.player.speed > 0 || this.player.isHitFlashing)) {
-      const seconds = Math.min(Run.stepSeconds, this.player.speed / this.deceleration)
-      const location = this.course.locate(this.startDistance + this.distanceValue)
-      const curvature = this.course.sections[location.sectionIndex].curvature
-      this.distanceValue += this.player.speed / (1 - curvature * this.offset) * seconds
-      // Flash time keeps advancing for the whole step, even after speed reaches zero.
+    while (this.pendingTime + 1e-9 >= Run.stepSeconds) {
+      if (this.player.speed > 0) {
+        const seconds = Math.min(Run.stepSeconds, this.player.speed / this.deceleration)
+        const location = this.course.locate(this.startDistance + this.distanceValue)
+        const curvature = this.course.sections[location.sectionIndex].curvature
+        this.distanceValue += this.player.speed / (1 - curvature * this.offset) * seconds
+      }
       this.player.advanceAfterFinish(Run.stepSeconds, this.deceleration)
       this.pendingTime = Math.max(0, this.pendingTime - Run.stepSeconds)
     }
-    if (this.player.speed === 0 && !this.player.isHitFlashing) this.pendingTime = 0
   }
 }
