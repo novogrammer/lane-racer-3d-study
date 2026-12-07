@@ -242,6 +242,28 @@ test('collision uses the randomized lane exposed to the view', () => {
   assert.equal(session.isSlowed, true)
 })
 
+test('a late hit flash expires after the goal even if the car stops first, and freezes while hidden', () => {
+  const session = new GameSession({ course: createCircleCourse(80), speed: 10, initialSpeed: 10,
+    finishStopSeconds: 0.05, obstaclePenalty: { resistance: 0, durationSeconds: 0.1 },
+    obstacles: [{ id: 'finish', distance: 79.95, lane: 3, length: 0.1 }] })
+  session.setReady()
+  startRunning(session)
+  session.advance(8.1)
+  assert.equal(session.phase, 'result')
+  assert.equal(session.speed, 0)
+  assert.equal(session.isHitFlashing, true)
+  assert.equal(session.isAdvancing, true)
+  session.setEnvironment(false, false)
+  session.advance(100)
+  assert.equal(session.isHitFlashing, true)
+  session.setEnvironment(true, false)
+  session.advance(0.5)
+  assert.equal(session.isHitFlashing, false)
+  assert.equal(session.isAdvancing, false)
+  session.returnToTitle()
+  assert.equal(session.isHitFlashing, false)
+})
+
 test('a new run resets hit IDs, speed and timed resistance after returning to title', () => {
   const session = new GameSession({ initialSpeed: 10, speed: 10, course: createCircleCourse(300),
     obstacles: [{ id: 'start', distance: 1, lane: 3, length: 1 }] })
@@ -251,6 +273,7 @@ test('a new run resets hit IDs, speed and timed resistance after returning to ti
   const firstSpeed = session.speed
   assert.ok(firstSpeed < 10)
   assert.equal(session.isSlowed, true)
+  assert.equal(session.isHitFlashing, true)
   session.setEnvironment(false, false)
   session.advance(100)
   near(session.speed, firstSpeed)
@@ -262,6 +285,7 @@ test('a new run resets hit IDs, speed and timed resistance after returning to ti
   session.returnToTitle()
   near(session.speed, 10)
   assert.equal(session.isSlowed, false)
+  assert.equal(session.isHitFlashing, false)
   startRunning(session)
   session.advance(0.2)
   near(session.speed, firstSpeed)

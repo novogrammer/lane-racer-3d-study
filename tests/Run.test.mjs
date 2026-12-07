@@ -56,6 +56,37 @@ test('obstacles detect swept travel without hitting other lanes', () => {
   }
 })
 
+test('hit flash lasts 0.5 active seconds independently of slowdown and is paused with the run', () => {
+  const run = steadyRun({ course, speed: 16, obstaclePenalty: { resistance: 50, durationSeconds: 1 },
+    obstacles: [{ id: 'one', distance: 1, lane: 3, length: 0.01 }] })
+  assert.equal(run.hitFlashSecondsLeft, 0)
+  while (run.hitCount === 0) run.advance(Run.stepSeconds)
+  near(run.hitFlashSecondsLeft, 0.5)
+  run.advance(0.25)
+  near(run.hitFlashSecondsLeft, 0.25)
+  run.pause()
+  run.advance(100)
+  near(run.hitFlashSecondsLeft, 0.25)
+  run.resume()
+  run.advance(0.25)
+  assert.equal(run.hitFlashSecondsLeft, 0)
+  assert.equal(run.isSlowed, true)
+})
+
+test('another obstacle resets flash to 0.5 seconds but staying inside one does not', () => {
+  const run = steadyRun({ course, speed: 10, obstaclePenalty: { resistance: 0, durationSeconds: 0.1 },
+    obstacles: [{ id: 'long', distance: 10, lane: 3, length: 20 },
+      { id: 'next', distance: 3, lane: 3, length: 0.01 }] })
+  run.advance(Run.stepSeconds)
+  near(run.hitFlashSecondsLeft, 0.5)
+  run.advance(0.2)
+  near(run.hitFlashSecondsLeft, 0.3)
+  while (run.hitCount < 2) run.advance(Run.stepSeconds)
+  near(run.hitFlashSecondsLeft, 0.5)
+  run.advance(0.5)
+  assert.equal(run.hitFlashSecondsLeft, 0)
+})
+
 test('swept collision respects membership on both sides of a midpoint inside a step', () => {
   for (const [distance, lane, hits] of [[1.01, 4, false], [1.04, 3, false], [1.04, 4, true], [1.01, 3, true]]) {
     const run = steadyRun({ course: createRectangleCourse(), speed: 10, laneMoveSeconds: 0.205,

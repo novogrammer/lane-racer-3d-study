@@ -19,6 +19,7 @@ export class GameSession {
   private obstaclesValue: readonly ObstacleConfig[]
   private run: Run
   private finishMotion: FinishMotion | undefined
+  private finishFlashSeconds = 0
   private readonly finishStopSeconds: number
   private phaseValue: GamePhase = 'title'
   private resumePhase: 'countdown' | 'running' = 'running'
@@ -45,9 +46,12 @@ export class GameSession {
   get speed(): number { return this.finishMotion?.speed ?? this.run.speed }
   get isAdvancing(): boolean {
     return this.canPlay && (this.phaseValue === 'countdown' || this.phaseValue === 'running'
-      || (this.phaseValue === 'result' && this.speed > 0))
+      || (this.phaseValue === 'result' && (this.speed > 0 || this.isHitFlashing)))
   }
   get isSlowed(): boolean { return this.run.isSlowed }
+  get isHitFlashing(): boolean {
+    return (this.phaseValue === 'result' ? this.finishFlashSeconds : this.run.hitFlashSecondsLeft) > 1e-9
+  }
   get hitCount(): number { return this.run.hitCount }
   get obstacles(): readonly ObstacleConfig[] { return this.obstaclesValue }
   get lane(): number { return this.run.lane }
@@ -75,6 +79,7 @@ export class GameSession {
     }
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
     this.finishMotion = undefined
+    this.finishFlashSeconds = 0
     this.countdownSeconds = 3
     this.phaseValue = 'countdown'
     return true
@@ -85,6 +90,7 @@ export class GameSession {
     if (!Number.isFinite(delta)) throw new Error('Session delta must be finite.')
     if (this.phaseValue === 'result') {
       this.finishMotion!.advance(delta)
+      this.finishFlashSeconds = Math.max(0, this.finishFlashSeconds - delta)
       return
     }
     if (this.phaseValue === 'countdown') {
@@ -106,6 +112,7 @@ export class GameSession {
         lane: this.run.lane,
       })
       this.phaseValue = 'result'
+      this.finishFlashSeconds = Math.max(0, this.run.hitFlashSecondsLeft - remaining)
       this.finishMotion.advance(remaining)
     }
   }
@@ -132,6 +139,7 @@ export class GameSession {
     if (this.phaseValue !== 'result') return
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
     this.finishMotion = undefined
+    this.finishFlashSeconds = 0
     this.countdownSeconds = 0
     this.phaseValue = 'title'
   }

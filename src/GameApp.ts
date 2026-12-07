@@ -216,7 +216,7 @@ export class GameApp {
     this.followLight.position.set(frame.x, frame.y, frame.z)
     this.lighting.update(distance)
     this.obstacleView.updateAnimation(this.session.elapsed)
-    this.playerView.update(position, frame, this.session.laneAngle, this.session.isSlowed)
+    this.playerView.update(position, frame, this.session.laneAngle, this.session.isHitFlashing)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,
       frame.y + cameraSettings.height,

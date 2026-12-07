@@ -24,6 +24,7 @@ export class Run {
   private speedValue: number
   private obstacleResistance = 0
   private recoveringFromContact = false
+  private hitFlashSecondsValue = 0
   private resistanceSecondsValue = 0
   private readonly obstaclePenalty: ObstaclePenalty
   private readonly obstacles: { id: string; lane: number; from: number; to: number }[] = []
@@ -92,6 +93,7 @@ export class Run {
   get speed(): number { return this.speedValue }
   get isSlowed(): boolean { return this.recoveringFromContact }
   get hitCount(): number { return this.hitIds.size }
+  get hitFlashSecondsLeft(): number { return this.hitFlashSecondsValue }
   get resistanceSecondsLeft(): number { return this.resistanceSecondsValue }
 
   /** Additional deceleration; the caller controls when it starts and ends. */
@@ -138,6 +140,8 @@ export class Run {
     const distanceLeft = Math.max(0, this.courseLength - this.distanceValue)
     const finishes = progressSpeed > 0 && progressSpeed * Run.stepSeconds >= distanceLeft
     const seconds = finishes ? distanceLeft / progressSpeed : Run.stepSeconds
+    this.hitFlashSecondsValue = Math.max(0, this.hitFlashSecondsValue - seconds)
+    if (this.hitFlashSecondsValue < 1e-9) this.hitFlashSecondsValue = 0
 
     // Explicit Euler: both distance and acceleration use the speed at the start of this step.
     const acceleration = this.driveAcceleration * (1 - (this.speedValue / this.normalSpeed) ** 2)
@@ -180,6 +184,7 @@ export class Run {
       if (overlapFrom > overlapTo
         || (overlapFrom === overlapTo && overlapFrom === to && from < to && !includesEnd)) continue
       this.hitIds.add(obstacle.id)
+      this.hitFlashSecondsValue = 0.5
       this.recoveringFromContact = true
       // Contacts found in this sweep affect speed from the following fixed step.
       this.obstacleResistance = this.obstaclePenalty.resistance

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { PerspectiveCamera, PointLight } from 'three/webgpu'
 import { CourseLighting } from '../src/CourseLighting.ts'
 import { ObstacleView } from '../src/ObstacleView.ts'
+import { PlayerView } from '../src/PlayerView.ts'
 import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
@@ -30,6 +31,27 @@ function createView(config = {}) {
   })
   return { app, session }
 }
+
+test('player color follows the hit flash rather than the remaining speed penalty', () => {
+  const { app, session } = createView({ obstaclePenalty: { resistance: 30, durationSeconds: 1 },
+    obstacles: [{ id: 'start', distance: 1, lane: 3, length: 0.1 }] })
+  app.playerView = new PlayerView(1.2)
+  app.updateView()
+  assert.equal(app.playerView.object.material.color.getHex(), 0xffb74b)
+  session.setReady()
+  startRunning(session)
+  session.advance(0.125)
+  app.updateView()
+  assert.equal(app.playerView.object.material.color.getHex(), 0xffffff)
+  session.advance(0.5)
+  assert.equal(session.isSlowed, true)
+  app.updateView()
+  assert.equal(app.playerView.object.material.color.getHex(), 0xffb74b)
+  app.playerView.dispose()
+  app.obstacleView.dispose()
+  app.lighting.dispose()
+  app.followLight.dispose()
+})
 
 test('speed changes update the actual camera projection within the FOV limits', () => {
   const { app, session } = createView()
