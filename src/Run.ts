@@ -12,7 +12,6 @@ export interface RunConfig extends PlayerConfig {
   readonly obstacles?: readonly ObstacleConfig[]
 }
 
-export type RunStatus = 'running' | 'paused' | 'finished'
 export type RunPhase = 'racing' | 'finishing'
 
 export class Run {
@@ -64,13 +63,10 @@ export class Run {
 
   get viewDistance(): number { return this.distanceValue }
   get phase(): RunPhase { return this.phaseValue }
+  get isPaused(): boolean { return this.paused }
 
   get elapsed(): number {
     return this.elapsedValue
-  }
-
-  get status(): RunStatus {
-    return this.paused ? 'paused' : this.phaseValue === 'racing' ? 'running' : 'finished'
   }
 
   get speed(): number { return this.player.speed }

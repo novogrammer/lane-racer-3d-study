@@ -155,7 +155,7 @@ test('timed penalties freeze during pause and finish, and finish time includes s
   near(run.speed, speed)
   run.resume()
   run.advance(100)
-  assert.equal(run.status, 'finished')
+  assert.equal(run.phase, 'finishing')
   assert.ok(run.elapsed > 48)
   const finalSpeed = run.speed
   run.advance(10)
@@ -169,7 +169,7 @@ test('obstacle distance wraps across the course seam and start/finish interval',
     run.advance(Run.stepSeconds)
     near(run.resistanceSecondsLeft, 0.25)
     run.advance(100)
-    assert.equal(run.status, 'finished')
+    assert.equal(run.phase, 'finishing')
     assert.equal(run.resistanceSecondsLeft, 0)
     assert.equal(run.speed, 0)
   }
@@ -309,16 +309,17 @@ test('acceleration is configurable and invalid coefficients are rejected', () =>
 test('a full lap fixes its result at the same time across frame rates and keeps updating after the goal', () => {
   for (const delta of [1 / 30, 1 / 60, 1 / 144, 0.7, 31]) {
     const state = steadyRun({ speed: courseLength / 30, course })
-    for (let i = 0; i < 5000 && state.status === 'running'; i++) {
+    for (let i = 0; i < 5000 && state.phase === 'racing' && !state.isPaused; i++) {
       state.advance(delta)
     }
-    assert.equal(state.status, 'finished')
+    assert.equal(state.phase, 'finishing')
+    assert.equal(state.isPaused, false)
     near(state.elapsed, 30)
     assert.equal(state.distance, courseLength)
     state.advance(10)
     state.pause()
     state.resume()
-    assert.equal(state.status, 'finished')
+    assert.equal(state.phase, 'finishing')
     near(state.elapsed, 30)
     assert.equal(state.distance, courseLength)
   }
@@ -331,19 +332,25 @@ test('resume preserves progress without adding the paused interval', () => {
   run.advance(100)
   run.resume()
   run.advance(1)
-  assert.equal(run.status, 'running')
+  assert.equal(run.phase, 'racing')
+  assert.equal(run.isPaused, false)
   near(run.distance, 30)
   near(run.elapsed, 3)
 })
 
 test('paused runs do not accumulate elapsed time or distance', () => {
   const state = steadyRun({ speed: 10, course })
+  assert.equal(state.isPaused, false)
   state.advance(1)
   state.pause()
   state.advance(600)
-  assert.equal(state.status, 'paused')
+  assert.equal(state.phase, 'racing')
+  assert.equal(state.isPaused, true)
   near(state.elapsed, 1)
   near(state.distance, 10)
+  state.resume()
+  assert.equal(state.phase, 'racing')
+  assert.equal(state.isPaused, false)
 })
 
 test('fractional active time is carried into later fixed steps and excludes paused time', () => {
@@ -381,7 +388,7 @@ test('lane movement shares pause and finish timing with forward progress', () =>
   const remainingSeconds = (finishCourse.length - finish.distance) / 10
   finish.moveLane(1)
   finish.advance(1)
-  assert.equal(finish.status, 'finished')
+  assert.equal(finish.phase, 'finishing')
   near(finish.laneAngle, remainingSeconds / 0.2 * Math.PI / 6)
   finish.moveLane(1)
   finish.advance(1)
@@ -414,7 +421,7 @@ test('inner and outer laps approximate surface distances within two simulation s
       // All lane transitions finish on the initial straight, before any curve.
       run.advance(100)
       const surfaceLength = rectangle.length - bendSign * side * 2 * Math.PI * rectangle.config.pipeRadius
-      assert.equal(run.status, 'finished')
+      assert.equal(run.phase, 'finishing')
       near(run.elapsed, surfaceLength / speed, Run.stepSeconds * 2)
       assert.equal(run.distance, rectangle.length)
       near(run.laneAngle, side * Math.PI / 2)
@@ -466,8 +473,8 @@ test('curve boundaries, lane arrivals, seam and finish give the same result at d
   for (const frameTime of [1 / 30, 1 / 60, 1 / 144, 0.73]) {
     const run = steadyRun(config)
     for (let i = 0; i < 3; i++) run.moveLane(1)
-    for (let i = 0; i < 10000 && run.status === 'running'; i++) run.advance(frameTime)
-    assert.equal(run.status, 'finished')
+    for (let i = 0; i < 10000 && run.phase === 'racing' && !run.isPaused; i++) run.advance(frameTime)
+    assert.equal(run.phase, 'finishing')
     near(run.elapsed, reference.elapsed)
     assert.equal(run.distance, rectangle.length)
     near(run.laneAngle, Math.PI / 2)
@@ -500,7 +507,7 @@ test('finish inside a curve clips both time and an unfinished lane change', () =
   run.moveLane(1)
   run.advance(10)
   const movingTime = run.elapsed - before
-  assert.equal(run.status, 'finished')
+  assert.equal(run.phase, 'finishing')
   assert.ok(movingTime > 0 && movingTime <= 0.1 + Run.stepSeconds)
   near(run.laneAngle, movingTime / 0.2 * Math.PI / 6)
   // The player occupies the middle lane until the halfway point of this hop.
