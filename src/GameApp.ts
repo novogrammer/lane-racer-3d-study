@@ -15,6 +15,7 @@ import { StartFinishView } from './StartFinishView.ts'
 import type { CourseShape } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
 import { GameSession } from './GameSession.ts'
+import { GameAudio } from './GameAudio.ts'
 import { GameUI } from './GameUI.ts'
 import { ObstacleView } from './ObstacleView.ts'
 import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
@@ -51,6 +52,11 @@ export class GameApp {
   private readonly playerView: PlayerView
   private readonly obstacleView: ObstacleView
   private readonly session: GameSession
+  private readonly audio = new GameAudio({
+    count: new URL('./assets/audio/count.mp3', import.meta.url).href,
+    bgm: new URL('./assets/audio/bgm-loop.mp3', import.meta.url).href,
+    goal: new URL('./assets/audio/goal.mp3', import.meta.url).href,
+  })
   private readonly ui: GameUI
   private readonly scene = new Scene()
   private readonly lighting: CourseLighting
@@ -151,6 +157,7 @@ export class GameApp {
   private async initialize(): Promise<void> {
     await this.renderer.init()
     this.rendererReady = true
+    await this.audio.load()
     if (this.disposed) return
     this.container.append(this.renderer.domElement)
     this.resize()
@@ -170,6 +177,7 @@ export class GameApp {
     // Startup errors are reported by the caller; geometry still needs releasing.
     await this.startPromise?.catch(() => undefined)
     if (this.rendererReady) await this.renderer.setAnimationLoop(null)
+    await this.audio.dispose()
     this.courseView.dispose()
     this.startFinishView.dispose()
     this.playerView.dispose()
@@ -224,6 +232,7 @@ export class GameApp {
   }
 
   private refresh(): void {
+    this.audio.sync(this.session)
     this.updateView()
     this.ui.render(this.session)
   }

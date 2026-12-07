@@ -38,6 +38,7 @@ export class GameSession {
 
   get phase(): GamePhase { return this.phaseValue }
   get countdownNumber(): number { return Math.ceil(this.countdownSeconds) }
+  get countdownElapsed(): number { return 3 - this.countdownSeconds }
   get distance(): number { return this.run.distance }
   get viewDistance(): number { return this.finishMotion?.distance ?? this.run.distance }
   get elapsed(): number { return this.run.elapsed }
