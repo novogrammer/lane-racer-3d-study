@@ -1,5 +1,4 @@
 import { Audio, AudioListener, AudioLoader } from 'three/webgpu'
-import type { GameSession } from './GameSession.ts'
 
 export interface AudioSources {
   count: string
@@ -16,9 +15,6 @@ export class GameAudio {
   private readonly loader: AudioLoader
   private readonly sounds = new Map<keyof AudioSources, Audio>()
   private active = false
-  private started = false
-  private finished = false
-  private lastHitCount = 0
   private disposed = false
 
   constructor(urls: AudioSources, listener = new AudioListener(), loader = new AudioLoader()) {
@@ -39,38 +35,45 @@ export class GameAudio {
     if (failure?.status === 'rejected') throw failure.reason
   }
 
-  sync(session: GameSession): void {
+  startCountdown(): void {
     if (this.disposed) return
-    if (session.phase === 'title') {
-      this.stop()
-      this.setActive(false)
-      return
-    }
-    this.setActive(session.canPlay && session.phase !== 'paused')
-    if (!this.active) return
-    if (!this.started) {
-      this.started = true
-      const remaining = session.phase === 'countdown' ? 3 - session.countdownElapsed : 0
-      if (session.phase === 'countdown') this.play('count', 0, session.countdownElapsed)
-      this.play('bgm', remaining, session.elapsed)
-    }
-    if (session.hitCount > this.lastHitCount) {
-      this.lastHitCount = session.hitCount
-      // Reuse one sound; a new contact restarts it instead of stacking voices.
-      const hit = this.sounds.get('hit')!
-      hit.stop()
-      hit.disconnect()
-      this.play('hit')
-    }
-    if (session.phase === 'result' && !this.finished) {
-      this.finished = true
-      const now = this.context.currentTime
-      this.play('goal')
-      this.sounds.get('bgm')!.gain.gain.setValueAtTime(1, now)
-      this.sounds.get('bgm')!.gain.gain.linearRampToValueAtTime(0, now + 2)
-      // Stop only the BGM; the goal clip may have a longer natural tail.
-      this.sounds.get('bgm')!.stop(2)
-    }
+    this.stop()
+    this.resume()
+    this.play('count')
+    this.play('bgm', 3)
+  }
+
+  playHit(): void {
+    if (this.disposed) return
+    const hit = this.sounds.get('hit')!
+    hit.stop()
+    hit.disconnect()
+    this.play('hit')
+  }
+
+  playGoal(): void {
+    if (this.disposed) return
+    const now = this.context.currentTime
+    this.play('goal')
+    const bgm = this.sounds.get('bgm')!
+    bgm.gain.gain.setValueAtTime(1, now)
+    bgm.gain.gain.linearRampToValueAtTime(0, now + 2)
+    // Stop only the BGM; the goal clip may have a longer natural tail.
+    bgm.stop(2)
+  }
+
+  pause(): void {
+    if (!this.disposed) this.setActive(false)
+  }
+
+  resume(): void {
+    if (!this.disposed) this.setActive(true)
+  }
+
+  reset(): void {
+    if (this.disposed) return
+    this.stop()
+    this.pause()
   }
 
   async dispose(): Promise<void> {
@@ -89,20 +92,16 @@ export class GameAudio {
   private setActive(active: boolean): void {
     if (this.active === active) return
     this.active = active
-    // sync() is called directly by Start/Resume clicks, preserving user activation.
+    // Start/Resume notifications arrive directly from the button handlers.
     const change = active ? this.context.resume() : this.context.suspend()
     void change.catch(error => console.warn('Could not change audio playback state.', error))
   }
 
-  private play(key: keyof AudioSources, delay = 0, offset = 0): void {
-    const sound = this.sounds.get(key)!
-    if (!sound.loop && offset >= sound.buffer!.duration) return
-    sound.offset = sound.loop ? offset % sound.buffer!.duration : offset
-    sound.play(delay)
+  private play(key: keyof AudioSources, delay = 0): void {
+    this.sounds.get(key)!.play(delay)
   }
 
   private stop(): void {
-    if (!this.started) return
     for (const sound of this.sounds.values()) {
       sound.stop()
       sound.disconnect()
@@ -110,8 +109,5 @@ export class GameAudio {
       sound.gain.gain.cancelScheduledValues(this.context.currentTime)
       sound.gain.gain.setValueAtTime(1, this.context.currentTime)
     }
-    this.started = false
-    this.finished = false
-    this.lastHitCount = 0
   }
 }

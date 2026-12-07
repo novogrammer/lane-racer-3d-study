@@ -13,6 +13,59 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8)
 
 const createSession = () => new GameSession({ initialSpeed: 10, speed: 10, course: createCircleCourse(300) })
 
+test('session emits start, manual pause and resume only when their transitions succeed', () => {
+  const events = []
+  const session = new GameSession({ speed: 10, course: createCircleCourse(80) }, Math.random, {
+    onStart: () => events.push('start'), onPause: () => events.push('pause'),
+    onResume: () => events.push('resume'),
+  })
+  assert.equal(session.begin(), false)
+  session.pause()
+  assert.equal(session.resume(), false)
+  assert.deepEqual(events, [])
+  session.setReady()
+  assert.equal(session.begin(), true)
+  assert.equal(session.begin(), false)
+  session.setEnvironment(false, false)
+  session.setEnvironment(false, false)
+  session.setEnvironment(true, false)
+  assert.deepEqual(events, ['start', 'pause'])
+  assert.equal(session.resume(), true)
+  assert.equal(session.resume(), false)
+  session.pause()
+  session.pause()
+  session.resume()
+  assert.deepEqual(events, ['start', 'pause', 'resume', 'pause', 'resume'])
+})
+
+test('new contacts are notified before finish, once per advance, and results notify environment transitions', () => {
+  const events = []
+  const session = new GameSession({ speed: 10, initialSpeed: 10, course: createCircleCourse(80),
+    obstaclePenalty: { resistance: 0, durationSeconds: 0.1 },
+    obstacles: [{ id: 'one', distance: 1, lane: 3, length: 0.1 },
+      { id: 'two', distance: 2, lane: 3, length: 0.1 }],
+  }, Math.random, {
+    onStart: () => events.push('start'), onHit: () => events.push('hit'),
+    onFinish: () => events.push('finish'), onPause: () => events.push('pause'),
+    onResume: () => events.push('resume'), onTitle: () => events.push('title'),
+  })
+  session.setReady()
+  session.begin()
+  session.advance(12)
+  assert.deepEqual(events, ['start', 'hit', 'finish'])
+  session.advance(100)
+  session.setEnvironment(false, false)
+  session.setEnvironment(false, false)
+  session.setEnvironment(true, true)
+  assert.deepEqual(events, ['start', 'hit', 'finish', 'pause'])
+  session.setEnvironment(true, false)
+  session.setEnvironment(true, false)
+  assert.deepEqual(events, ['start', 'hit', 'finish', 'pause', 'resume'])
+  session.returnToTitle()
+  session.returnToTitle()
+  assert.deepEqual(events, ['start', 'hit', 'finish', 'pause', 'resume', 'title'])
+})
+
 test('the default start stays at zero through countdown and counts acceleration time from GO', () => {
   const session = new GameSession({ course: createCircleCourse(300), speed: 10 })
   assert.equal(session.speed, 0)

@@ -13,10 +13,20 @@ export interface GameSessionConfig extends RunConfig {
 
 export type GamePhase = 'title' | 'countdown' | 'running' | 'paused' | 'result'
 
+export interface GameSessionEvents {
+  onStart?: () => void
+  onHit?: () => void
+  onFinish?: () => void
+  onPause?: () => void
+  onResume?: () => void
+  onTitle?: () => void
+}
+
 /** Owns play flow; environmental recovery never resumes a paused run by itself. */
 export class GameSession {
   private readonly runConfig: GameSessionConfig
   private readonly random: () => number
+  private readonly events: GameSessionEvents
   private obstaclesValue: readonly ObstacleConfig[]
   private run: Run
   private finishMotion: FinishMotion | undefined
@@ -28,18 +38,18 @@ export class GameSession {
   private visibleValue = true
   private portraitValue = false
 
-  constructor(config: GameSessionConfig, random: () => number = Math.random) {
+  constructor(config: GameSessionConfig, random: () => number = Math.random, events: GameSessionEvents = {}) {
     this.runConfig = { ...config }
     this.finishStopSeconds = config.finishStopSeconds ?? 2
     if (!Number.isFinite(this.finishStopSeconds) || this.finishStopSeconds <= 0) throw new Error('Finish stop time must be finite and positive.')
     this.random = random
+    this.events = events
     this.obstaclesValue = config.obstacles ?? []
     this.run = new Run(this.runConfig)
   }
 
   get phase(): GamePhase { return this.phaseValue }
   get countdownNumber(): number { return Math.ceil(this.countdownSeconds) }
-  get countdownElapsed(): number { return 3 - this.countdownSeconds }
   get distance(): number { return this.run.distance }
   get viewDistance(): number { return this.finishMotion?.distance ?? this.run.distance }
   get elapsed(): number { return this.run.elapsed }
@@ -64,9 +74,15 @@ export class GameSession {
   }
 
   setEnvironment(visible: boolean, portrait: boolean): void {
+    const wasAdvancing = this.isAdvancing
     this.visibleValue = visible
     this.portraitValue = portrait
     if (!this.canPlay) this.pause()
+    // Results resume automatically; countdown and racing still require Resume.
+    if (this.phaseValue === 'result' && wasAdvancing !== this.isAdvancing) {
+      if (this.isAdvancing) this.events.onResume?.()
+      else this.events.onPause?.()
+    }
   }
 
   begin(): boolean {
@@ -80,6 +96,7 @@ export class GameSession {
     this.finishMotion = undefined
     this.countdownSeconds = 3
     this.phaseValue = 'countdown'
+    this.events.onStart?.()
     return true
   }
 
@@ -98,7 +115,9 @@ export class GameSession {
       this.countdownSeconds = 0
       this.phaseValue = 'running'
     }
+    const hitCount = this.run.hitCount
     const remaining = this.run.advance(delta)
+    if (this.run.hitCount > hitCount) this.events.onHit?.()
     if (this.run.status === 'finished') {
       this.finishMotion = new FinishMotion({
         course: this.runConfig.course,
@@ -109,6 +128,7 @@ export class GameSession {
       })
       this.phaseValue = 'result'
       this.finishMotion.advance(remaining)
+      this.events.onFinish?.()
     }
   }
 
@@ -121,12 +141,14 @@ export class GameSession {
     this.resumePhase = this.phaseValue
     this.run.pause()
     this.phaseValue = 'paused'
+    this.events.onPause?.()
   }
 
   resume(): boolean {
     if (this.phaseValue !== 'paused' || !this.canPlay) return false
     this.run.resume()
     this.phaseValue = this.resumePhase
+    this.events.onResume?.()
     return true
   }
 
@@ -136,5 +158,6 @@ export class GameSession {
     this.finishMotion = undefined
     this.countdownSeconds = 0
     this.phaseValue = 'title'
+    this.events.onTitle?.()
   }
 }

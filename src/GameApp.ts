@@ -88,6 +88,13 @@ export class GameApp {
       obstacles: settings.obstacles,
       randomizeObstacleLanes: true,
       obstaclePenalty: settings.obstaclePenalty,
+    }, Math.random, {
+      onStart: () => this.audio.startCountdown(),
+      onHit: () => this.audio.playHit(),
+      onFinish: () => this.audio.playGoal(),
+      onPause: () => this.audio.pause(),
+      onResume: () => this.audio.resume(),
+      onTitle: () => this.audio.reset(),
     })
     this.lighting = new CourseLighting(this.course, settings.lighting)
     this.courseView = new CourseView(this.course, settings.courseShape)
@@ -234,7 +241,6 @@ export class GameApp {
   }
 
   private refresh(): void {
-    this.audio.sync(this.session)
     this.updateView()
     this.ui.render(this.session)
   }
