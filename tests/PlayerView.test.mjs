@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, Group, Vector3 } from 'three/webgpu'
+import { Box3, Group, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three/webgpu'
 import { PlayerView } from '../src/PlayerView.ts'
 import { loadPlayerView } from './fixtures/PlayerModel.mjs'
 
@@ -57,16 +57,52 @@ test('player forward follows the tangent and its top follows the inward surface 
   view.dispose()
 })
 
-test('damage alpha blinks from the player timer and disappears when it expires', () => {
+test('impact flash expands and fades from the player timer, then restarts on another hit', () => {
   const view = new PlayerView(1.2)
   const frame = { tangentX: 0, tangentZ: 1, rightX: 1, rightZ: 0 }
   const flash = view.object.getObjectByName('damage-flash')
-  for (const [remaining, opacity] of [[0.5, 0.8], [0.475, 0.4], [0.45, 0], [0.4, 0.8], [0, 0]]) {
+  assert.equal(flash.geometry.parameters.width, flash.geometry.parameters.height)
+  for (const [remaining, opacity, scale] of [[0.5, 1, 0.75], [0.375, 1, 1.3125], [0.25, 1, 1.875], [0.125, 0.5, 2.4375], [0, 0, 3], [0.5, 1, 0.75]]) {
     view.update({ x: 0, y: 0, z: 0 }, frame, 0, remaining)
     assert.equal(flash.visible, remaining > 0)
     assert.ok(Math.abs(flash.material.opacity - opacity) < 1e-9)
+    assert.ok(Math.abs(flash.scale.x - scale) < 1e-9)
+    assert.equal(flash.scale.x, flash.scale.y)
   }
   view.dispose()
+})
+
+test('impact texture is loaded in sRGB and released exactly once', async t => {
+  const texture = new Texture()
+  let disposals = 0
+  texture.addEventListener('dispose', () => disposals++)
+  const loader = t.mock.method(TextureLoader.prototype, 'loadAsync', async url => {
+    assert.equal(url, 'impact-flash.png')
+    return texture
+  })
+  const view = new PlayerView(1.2)
+  await view.loadHitFlash('impact-flash.png')
+  assert.equal(loader.mock.callCount(), 1)
+  assert.equal(view.object.getObjectByName('damage-flash').material.map, texture)
+  assert.equal(texture.colorSpace, SRGBColorSpace)
+  view.dispose()
+  view.dispose()
+  assert.equal(disposals, 1)
+})
+
+test('a texture that finishes loading after disposal is released without attaching', async t => {
+  const texture = new Texture()
+  let finish
+  let disposals = 0
+  texture.addEventListener('dispose', () => disposals++)
+  t.mock.method(TextureLoader.prototype, 'loadAsync', () => new Promise(resolve => { finish = resolve }))
+  const view = new PlayerView(1.2)
+  const loading = view.loadHitFlash('impact-flash.png')
+  view.dispose()
+  finish(texture)
+  await loading
+  assert.equal(disposals, 1)
+  assert.equal(view.object.children.length, 0)
 })
 
 test('lane yaw turns only the model toward travel, including on the tube walls', async () => {

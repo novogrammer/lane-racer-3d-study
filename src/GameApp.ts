@@ -168,6 +168,7 @@ export class GameApp {
     this.rendererReady = true
     await this.audio.load()
     await this.playerView.load(new URL('./assets/models/player.glb', import.meta.url).href)
+    await this.playerView.loadHitFlash(new URL('./assets/textures/impact-flash.png', import.meta.url).href)
     if (this.disposed) return
     this.container.append(this.renderer.domElement)
     this.resize()

@@ -1,4 +1,4 @@
-import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Texture, Vector3 } from 'three/webgpu'
+import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three/webgpu'
 import type { BufferGeometry, Material } from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CourseFrame, CoursePoint } from './Course.ts'
@@ -20,7 +20,7 @@ export class PlayerView {
     this.size = size
     this.steering.name = 'player-steering'
     this.object.add(this.steering)
-    this.hitFlash = new Mesh(new PlaneGeometry(size * 1.5, size), new MeshBasicMaterial({
+    this.hitFlash = new Mesh(new PlaneGeometry(size * 1.5, size * 1.5), new MeshBasicMaterial({
       color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, toneMapped: false,
     }))
     this.hitFlash.name = 'damage-flash'
@@ -28,6 +28,18 @@ export class PlayerView {
     this.object.add(this.hitFlash)
     this.resources.add(this.hitFlash.geometry)
     this.resources.add(this.hitFlash.material)
+  }
+
+  async loadHitFlash(url: string): Promise<void> {
+    const texture = await new TextureLoader().loadAsync(url)
+    if (this.disposed) {
+      texture.dispose()
+      return
+    }
+    texture.colorSpace = SRGBColorSpace
+    this.resources.add(texture)
+    this.hitFlash.material.map = texture
+    this.hitFlash.material.needsUpdate = true
   }
 
   async load(url: string): Promise<void> {
@@ -62,8 +74,9 @@ export class PlayerView {
     this.steering.rotation.y = transition
       ? -transition.direction * (20 * Math.PI / 180) * Math.sin(Math.PI * transition.progress) ** 2 : 0
     this.hitFlash.visible = hitFlashSecondsLeft > 0
-    this.hitFlash.material.opacity = hitFlashSecondsLeft > 0
-      ? 0.8 * (0.5 + 0.5 * Math.cos(2 * Math.PI * hitFlashSecondsLeft / 0.1)) : 0
+    const progress = 1 - Math.max(0, Math.min(1, hitFlashSecondsLeft / 0.5))
+    this.hitFlash.material.opacity = Math.min(1, (1 - progress) * 2)
+    this.hitFlash.scale.setScalar(0.75 + 2.25 * progress)
     this.object.position.set(position.x, position.y, position.z)
     this.forward.set(frame.tangentX, 0, frame.tangentZ)
     this.up.set(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)

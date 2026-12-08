@@ -48,12 +48,14 @@ test('damage plane follows the hit timer and freezes during pause without changi
   session.advance(0.125)
   app.updateView()
   assert.equal(flash.visible, true)
-  assert.ok(flash.material.opacity > 0 && flash.material.opacity <= 0.8)
+  assert.ok(flash.material.opacity > 0 && flash.material.opacity <= 1)
   const opacity = flash.material.opacity
+  const scale = flash.scale.x
   session.pause()
   session.advance(1)
   app.updateView()
   assert.equal(flash.material.opacity, opacity)
+  assert.equal(flash.scale.x, scale)
   session.resume()
   session.advance(0.5)
   assert.equal(session.isSlowed, true)
