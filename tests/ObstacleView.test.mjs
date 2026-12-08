@@ -1,66 +1,134 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Group, Vector3 } from 'three/webgpu'
+import { Box3, Group, Matrix4, Vector3 } from 'three/webgpu'
 import { ObstacleView } from '../src/ObstacleView.ts'
 import { LANE_ANGLES } from '../src/Course.ts'
 import { createRectangleCourse } from './fixtures/Courses.mjs'
+import { loadObstacleView, obstacleModelUrl } from './fixtures/ObstacleModel.mjs'
 
-test('obstacle cubes follow their course position, lane surface and tangent', () => {
+function meshes(object) {
+  const result = []
+  object.traverse(child => { if (child.isMesh) result.push(child) })
+  return result
+}
+
+function obstaclePose(view, index) {
+  const part = meshes(view.model)[0]
+  const matrix = new Matrix4()
+  view.object.children[0].getMatrixAt(index, matrix)
+  return matrix.multiply(part.matrixWorld.clone().invert())
+}
+
+test('actual mine GLB keeps proportions and follows the course with its bottom above the surface', async () => {
   const course = createRectangleCourse()
   const obstacles = [{ id: 'bottom', distance: 65, lane: 3, length: 2 },
     { id: 'wall', distance: 95, lane: 6, length: 3 }]
-  const view = new ObstacleView(course, obstacles, 2)
-  assert.equal(view.object.children.length, 2)
-  for (const [i, mesh] of view.object.children.entries()) {
-    const obstacle = obstacles[i]
+  const view = await loadObstacleView(course, obstacles)
+  const bounds = new Box3().setFromObject(view.model)
+  const dimensions = bounds.getSize(new Vector3())
+  assert.ok(Math.abs(dimensions.x - 2) < 1e-6)
+  assert.ok(bounds.getCenter(new Vector3()).length() < 1e-9)
+  const scale = view.model.scale
+  assert.equal(scale.x, scale.y)
+  assert.equal(scale.y, scale.z)
+  assert.ok(view.object.children.length > 0)
+  for (const batch of view.object.children) assert.equal(batch.count, 2)
+  for (const [i, obstacle] of obstacles.entries()) {
     const angle = LANE_ANGLES[obstacle.lane]
-    const point = course.pointAt(obstacle.distance, angle, 1.03)
+    const point = course.pointAt(obstacle.distance, angle, dimensions.y / 2 + 0.03)
     const frame = course.sample(obstacle.distance)
-    assert.equal(mesh.name, obstacle.id)
-    assert.equal(mesh.material.isMeshLambertNodeMaterial, true)
-    assert.equal(mesh.material.color.getHex(), 0xe85d65)
-    assert.ok(mesh.material.emissiveNode)
-    assert.deepEqual(mesh.position.toArray(), [point.x, point.y, point.z])
-    assert.deepEqual(mesh.scale.toArray(), [2, 2, obstacle.length])
-    const forward = new Vector3(0, 0, 1).applyQuaternion(mesh.quaternion)
-    const up = new Vector3(0, 1, 0).applyQuaternion(mesh.quaternion)
-    assert.ok(forward.distanceTo(new Vector3(frame.tangentX, 0, frame.tangentZ)) < 1e-9)
-    assert.ok(up.distanceTo(new Vector3(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)) < 1e-9)
+    const pose = obstaclePose(view, i)
+    assert.ok(new Vector3().setFromMatrixPosition(pose).distanceTo(new Vector3(point.x, point.y, point.z)) < 1e-5)
+    const forward = new Vector3(0, 0, 1).transformDirection(pose)
+    const up = new Vector3(0, 1, 0).transformDirection(pose)
+    assert.ok(forward.distanceTo(new Vector3(frame.tangentX, 0, frame.tangentZ)) < 1e-5)
+    assert.ok(up.distanceTo(new Vector3(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)) < 1e-5)
   }
   view.dispose()
 })
 
-test('obstacle view disposes shared geometry and material once and detaches its group', () => {
-  const view = new ObstacleView(createRectangleCourse(), [
+test('mine preserves metallic armor and only emissive materials receive TSL blinking', async () => {
+  const view = await loadObstacleView(createRectangleCourse(), [{ id: 'mine', distance: 65, lane: 3, length: 2 }])
+  const materials = new Set(meshes(view.object).map(mesh => mesh.material))
+  assert.equal(materials.size, 7)
+  const armor = [...materials].find(material => material.name.includes('armor'))
+  assert.ok(Math.abs(armor.metalness - 0.73) < 1e-6)
+  assert.ok(Math.abs(armor.roughness - 0.31) < 1e-6)
+  assert.ok(Math.abs(armor.color.r - 0.06) < 1e-6)
+  const lights = [...materials].filter(material => material.emissive.getHex() !== 0)
+  assert.equal(lights.length, 2)
+  for (const material of materials) {
+    if (lights.includes(material)) {
+      assert.equal(material.isMeshStandardNodeMaterial, true)
+      assert.ok(material.emissiveNode)
+      assert.ok(material.emissiveIntensity > 1)
+      assert.ok(material.emissive.r > material.emissive.g)
+    } else {
+      assert.equal(material.emissiveNode, undefined)
+    }
+  }
+  view.updateAnimation(0.375)
+  assert.equal(view.animationTime.value, 0.375)
+  view.dispose()
+})
+
+test('obstacle instances share resources and dispose each loaded resource exactly once', async () => {
+  const view = await loadObstacleView(createRectangleCourse(), [
     { id: 'a', distance: 65, lane: 3, length: 2 }, { id: 'b', distance: 155, lane: 4, length: 2 },
-  ], 2)
+  ])
   const parent = new Group()
   parent.add(view.object)
-  const [first, second] = view.object.children
-  assert.equal(first.geometry, second.geometry)
-  assert.equal(first.material, second.material)
-  let disposed = 0
-  first.geometry.addEventListener('dispose', () => disposed++)
-  first.material.addEventListener('dispose', () => disposed++)
+  // Each part is drawn once for both placements instead of duplicating its draw call.
+  assert.equal(view.object.children.length, meshes(view.model).length)
+  for (const batch of view.object.children) assert.equal(batch.count, 2)
+  let batchDisposals = 0
+  for (const batch of view.object.children) batch.addEventListener('dispose', () => batchDisposals++)
+  const batchCount = view.object.children.length
+  const counts = new Map([...view.resources].map(resource => [resource, 0]))
+  for (const resource of counts.keys()) {
+    resource.addEventListener('dispose', () => counts.set(resource, counts.get(resource) + 1))
+  }
   view.dispose()
   view.dispose()
-  assert.equal(disposed, 2)
+  for (const count of counts.values()) assert.equal(count, 1)
+  assert.equal(batchDisposals, batchCount)
   assert.equal(parent.children.length, 0)
   assert.equal(view.object.children.length, 0)
 })
 
-test('rerolling lanes replaces displayed obstacles while reusing shared resources', () => {
+test('rerolling lanes reuses GLB geometry and materials', async () => {
+  const course = createRectangleCourse()
+  const obstacle = { id: 'one', distance: 65, lane: 3, length: 2 }
+  const view = await loadObstacleView(course, [obstacle])
+  const oldInstance = view.object.children[0]
+  const oldMeshes = meshes(view.object)
+  view.update([{ ...obstacle, lane: 6 }])
+  assert.ok(view.object.children.every(batch => batch.count === 1))
+  assert.equal(oldInstance.parent, null)
+  meshes(view.object).forEach((mesh, i) => {
+    assert.equal(mesh.geometry, oldMeshes[i].geometry)
+    assert.equal(mesh.material, oldMeshes[i].material)
+  })
+  const position = course.pointAt(65, LANE_ANGLES[6], view.surfaceOffset)
+  assert.ok(new Vector3().setFromMatrixPosition(obstaclePose(view, 0)).distanceTo(new Vector3(position.x, position.y, position.z)) < 1e-5)
+  view.dispose()
+})
+
+test('loading uses the latest obstacle lanes and safely releases a late load after disposal', async () => {
+  if (!globalThis.ProgressEvent) globalThis.ProgressEvent = class extends Event {}
   const course = createRectangleCourse()
   const obstacle = { id: 'one', distance: 65, lane: 3, length: 2 }
   const view = new ObstacleView(course, [obstacle], 2)
-  const oldMesh = view.object.children[0]
+  const loading = view.load(obstacleModelUrl)
   view.update([{ ...obstacle, lane: 6 }])
-  assert.equal(view.object.children.length, 1)
-  const mesh = view.object.children[0]
-  assert.equal(oldMesh.parent, null)
-  assert.equal(mesh.geometry, oldMesh.geometry)
-  assert.equal(mesh.material, oldMesh.material)
-  const position = course.pointAt(65, LANE_ANGLES[6], 1.03)
-  assert.deepEqual(mesh.position.toArray(), [position.x, position.y, position.z])
+  await loading
+  const point = course.pointAt(65, LANE_ANGLES[6], view.surfaceOffset)
+  assert.ok(new Vector3().setFromMatrixPosition(obstaclePose(view, 0)).distanceTo(new Vector3(point.x, point.y, point.z)) < 1e-5)
   view.dispose()
+  const late = new ObstacleView(course, [obstacle], 2)
+  const lateLoad = late.load(obstacleModelUrl)
+  late.dispose()
+  await lateLoad
+  assert.equal(late.object.children.length, 0)
+  assert.equal(late.resources.size, 0)
 })
