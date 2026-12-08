@@ -4,11 +4,12 @@ import type { GameSettings } from './GameApp.ts'
 
 // Prototype values; these are tuning parameters, not final game specifications.
 const startDistance = 40
+const pipeRadius = 7
 const settings: GameSettings = {
   courseShape: 'tube',
   lighting: { spacing: 40, intensity: 100, distance: 40, decay: 2 },
   course: {
-    pipeRadius: 7,
+    pipeRadius,
     segments: [
       // メインストレート
       { type: 'straight', length: 160 },
@@ -36,7 +37,8 @@ const settings: GameSettings = {
   driveAcceleration: 24,
   finishStopSeconds: 2,
   laneMoveSeconds: 0.2,
-  playerSize: 1.2,
+  // 車幅は30度間隔の隣接レーン中心間の直線距離の75％にする。
+  playerSize: 0.75 * 2 * pipeRadius * Math.sin(Math.PI / 12),
   obstacles: [
     // Fixed travel distances from the start, across both straights and curves.
     27, 82, 136, 191,

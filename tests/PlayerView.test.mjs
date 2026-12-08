@@ -26,10 +26,11 @@ test('player view releases shared GLB resources once and detaches from the scene
 })
 
 test('actual player GLB keeps its materials and normalizes its width and center', async () => {
-  const view = await loadPlayerView()
+  const width = 0.75 * 2 * 7 * Math.sin(Math.PI / 12)
+  const view = await loadPlayerView(width)
   const model = view.object.getObjectByName('player-model')
   const bounds = new Box3().setFromObject(model)
-  assert.ok(Math.abs(bounds.getSize(new Vector3()).x - 1.2) < 1e-6)
+  assert.ok(Math.abs(bounds.getSize(new Vector3()).x - width) < 1e-6)
   assert.ok(bounds.getCenter(new Vector3()).length() < 1e-6)
   const materials = new Set()
   model.traverse(mesh => {
