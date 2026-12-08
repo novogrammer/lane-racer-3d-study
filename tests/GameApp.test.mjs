@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { PerspectiveCamera, PointLight } from 'three/webgpu'
 import { CourseLighting } from '../src/CourseLighting.ts'
 import { ObstacleView } from '../src/ObstacleView.ts'
-import { PlayerView } from '../src/PlayerView.ts'
+import { loadPlayerView } from './fixtures/PlayerModel.mjs'
 import { GameApp } from '../src/GameApp.ts'
 import { GameSession } from '../src/GameSession.ts'
 import { createCircleCourse, createRectangleCourse } from './fixtures/Courses.mjs'
@@ -32,21 +32,35 @@ function createView(config = {}) {
   return { app, session }
 }
 
-test('player color follows the hit flash rather than the remaining speed penalty', () => {
+test('damage plane follows the hit timer and freezes during pause without changing GLB materials', async () => {
   const { app, session } = createView({ obstaclePenalty: { resistance: 30, durationSeconds: 1 },
     obstacles: [{ id: 'start', distance: 1, lane: 3, length: 0.1 }] })
-  app.playerView = new PlayerView(1.2)
+  app.playerView = await loadPlayerView()
+  const flash = app.playerView.object.getObjectByName('damage-flash')
+  const colors = []
+  app.playerView.object.getObjectByName('player-model').traverse(mesh => {
+    if (mesh.isMesh) colors.push([mesh.material, mesh.material.color.getHex()])
+  })
   app.updateView()
-  assert.equal(app.playerView.object.material.color.getHex(), 0xffb74b)
+  assert.equal(flash.visible, false)
   session.setReady()
   startRunning(session)
   session.advance(0.125)
   app.updateView()
-  assert.equal(app.playerView.object.material.color.getHex(), 0xffffff)
+  assert.equal(flash.visible, true)
+  assert.ok(flash.material.opacity > 0 && flash.material.opacity <= 0.8)
+  const opacity = flash.material.opacity
+  session.pause()
+  session.advance(1)
+  app.updateView()
+  assert.equal(flash.material.opacity, opacity)
+  session.resume()
   session.advance(0.5)
   assert.equal(session.isSlowed, true)
   app.updateView()
-  assert.equal(app.playerView.object.material.color.getHex(), 0xffb74b)
+  assert.equal(flash.visible, false)
+  assert.equal(flash.material.opacity, 0)
+  for (const [material, color] of colors) assert.equal(material.color.getHex(), color)
   app.playerView.dispose()
   app.obstacleView.dispose()
   app.lighting.dispose()

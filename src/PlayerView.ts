@@ -1,8 +1,13 @@
-import { BoxGeometry, Matrix4, Mesh, MeshLambertMaterial, Vector3 } from 'three/webgpu'
+import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Texture, Vector3 } from 'three/webgpu'
+import type { BufferGeometry, Material } from 'three/webgpu'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CourseFrame, CoursePoint } from './Course.ts'
 
 export class PlayerView {
-  readonly object: Mesh<BoxGeometry, MeshLambertMaterial>
+  readonly object = new Group()
+  private readonly size: number
+  private readonly resources = new Set<BufferGeometry | Material | Texture>()
+  private readonly hitFlash: Mesh<PlaneGeometry, MeshBasicMaterial>
   private disposed = false
   private readonly forward = new Vector3()
   private readonly up = new Vector3()
@@ -10,14 +15,47 @@ export class PlayerView {
   private readonly orientation = new Matrix4()
 
   constructor(size: number) {
-    this.object = new Mesh(
-      new BoxGeometry(size, size, size),
-      new MeshLambertMaterial({ color: 0xffb74b }),
-    )
+    this.size = size
+    this.hitFlash = new Mesh(new PlaneGeometry(size * 1.5, size), new MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, toneMapped: false,
+    }))
+    this.hitFlash.name = 'damage-flash'
+    this.hitFlash.visible = false
+    this.object.add(this.hitFlash)
+    this.resources.add(this.hitFlash.geometry)
+    this.resources.add(this.hitFlash.material)
   }
 
-  update(position: CoursePoint, frame: CourseFrame, angle: number, hitFlashing = false): void {
-    this.object.material.color.setHex(hitFlashing ? 0xffffff : 0xffb74b)
+  async load(url: string): Promise<void> {
+    const { scene } = await new GLTFLoader().loadAsync(url)
+    scene.traverse(object => {
+      const mesh = object as Mesh
+      if (!mesh.isMesh) return
+      this.resources.add(mesh.geometry)
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      for (const material of materials) {
+        this.resources.add(material)
+        for (const value of Object.values(material)) if (value instanceof Texture) this.resources.add(value)
+      }
+    })
+    if (this.disposed) {
+      this.releaseResources()
+      return
+    }
+    const bounds = new Box3().setFromObject(scene)
+    const scale = this.size / bounds.getSize(new Vector3()).x
+    const model = new Group()
+    model.name = 'player-model'
+    model.add(scene)
+    model.scale.setScalar(scale)
+    model.position.copy(bounds.getCenter(new Vector3())).multiplyScalar(-scale)
+    this.object.add(model)
+  }
+
+  update(position: CoursePoint, frame: CourseFrame, angle: number, hitFlashSecondsLeft = 0): void {
+    this.hitFlash.visible = hitFlashSecondsLeft > 0
+    this.hitFlash.material.opacity = hitFlashSecondsLeft > 0
+      ? 0.8 * (0.5 + 0.5 * Math.cos(2 * Math.PI * hitFlashSecondsLeft / 0.1)) : 0
     this.object.position.set(position.x, position.y, position.z)
     this.forward.set(frame.tangentX, 0, frame.tangentZ)
     this.up.set(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)
@@ -30,7 +68,12 @@ export class PlayerView {
     if (this.disposed) return
     this.disposed = true
     this.object.removeFromParent()
-    this.object.geometry.dispose()
-    this.object.material.dispose()
+    this.releaseResources()
+    this.object.clear()
+  }
+
+  private releaseResources(): void {
+    for (const resource of this.resources) resource.dispose()
+    this.resources.clear()
   }
 }

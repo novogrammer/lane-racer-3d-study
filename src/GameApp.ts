@@ -167,6 +167,7 @@ export class GameApp {
     await this.renderer.init()
     this.rendererReady = true
     await this.audio.load()
+    await this.playerView.load(new URL('./assets/models/player.glb', import.meta.url).href)
     if (this.disposed) return
     this.container.append(this.renderer.domElement)
     this.resize()
@@ -223,7 +224,7 @@ export class GameApp {
     this.followLight.position.set(frame.x, frame.y, frame.z)
     this.lighting.update(distance)
     this.obstacleView.updateAnimation(this.session.elapsed)
-    this.playerView.update(position, frame, this.session.laneAngle, this.session.isHitFlashing)
+    this.playerView.update(position, frame, this.session.laneAngle, this.session.player.hitFlashSecondsLeft)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,
       frame.y + cameraSettings.height,
