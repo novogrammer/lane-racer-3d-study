@@ -68,3 +68,29 @@ test('damage alpha blinks from the player timer and disappears when it expires',
   }
   view.dispose()
 })
+
+test('lane yaw turns only the model toward travel, including on the tube walls', async () => {
+  const view = await loadPlayerView()
+  const model = view.object.getObjectByName('player-model')
+  const flash = view.object.getObjectByName('damage-flash')
+  const frame = { tangentX: 1, tangentZ: 0, rightX: 0, rightZ: 1 }
+  for (const angle of [-Math.PI / 2, 0, Math.PI / 2]) {
+    for (const direction of [-1, 1]) {
+      for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+        view.update({ x: 0, y: 0, z: 0 }, frame, angle, 0, { direction, progress })
+        view.object.updateMatrixWorld(true)
+        const nose = model.getWorldDirection(new Vector3())
+        const tangent = new Vector3(1, 0, 0)
+        const lateral = new Vector3(0, Math.sin(angle), Math.cos(angle)).multiplyScalar(direction)
+        const yaw = 20 * Math.PI / 180 * Math.sin(Math.PI * progress) ** 2
+        const expected = tangent.multiplyScalar(Math.cos(yaw)).addScaledVector(lateral, Math.sin(yaw))
+        assert.ok(nose.distanceTo(expected) < 1e-9)
+        assert.equal(flash.rotation.y, 0)
+      }
+    }
+  }
+  view.update({ x: 0, y: 0, z: 0 }, frame, 0)
+  view.object.updateMatrixWorld(true)
+  assert.ok(model.getWorldDirection(new Vector3()).distanceTo(new Vector3(1, 0, 0)) < 1e-9)
+  view.dispose()
+})

@@ -1,5 +1,10 @@
 export type LaneDirection = -1 | 1
 
+export interface LaneTransition {
+  readonly direction: LaneDirection
+  readonly progress: number
+}
+
 export class LaneMovement {
   private readonly moveSeconds: number
   private settledLane = 3
@@ -13,6 +18,13 @@ export class LaneMovement {
   }
 
   get targetLane(): number { return this.targetLaneValue }
+
+  get transition(): LaneTransition | undefined {
+    return this.arrivalLane === undefined ? undefined : {
+      direction: Math.sign(this.arrivalLane - this.settledLane) as LaneDirection,
+      progress: this.elapsed / this.moveSeconds,
+    }
+  }
 
   get lane(): number {
     return this.arrivalLane !== undefined && this.elapsed + 1e-12 >= this.moveSeconds / 2

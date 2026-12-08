@@ -2,9 +2,11 @@ import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometr
 import type { BufferGeometry, Material } from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CourseFrame, CoursePoint } from './Course.ts'
+import type { LaneTransition } from './LaneMovement.ts'
 
 export class PlayerView {
   readonly object = new Group()
+  private readonly steering = new Group()
   private readonly size: number
   private readonly resources = new Set<BufferGeometry | Material | Texture>()
   private readonly hitFlash: Mesh<PlaneGeometry, MeshBasicMaterial>
@@ -16,6 +18,8 @@ export class PlayerView {
 
   constructor(size: number) {
     this.size = size
+    this.steering.name = 'player-steering'
+    this.object.add(this.steering)
     this.hitFlash = new Mesh(new PlaneGeometry(size * 1.5, size), new MeshBasicMaterial({
       color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, toneMapped: false,
     }))
@@ -49,10 +53,14 @@ export class PlayerView {
     model.add(scene)
     model.scale.setScalar(scale)
     model.position.copy(bounds.getCenter(new Vector3())).multiplyScalar(-scale)
-    this.object.add(model)
+    this.steering.add(model)
   }
 
-  update(position: CoursePoint, frame: CourseFrame, angle: number, hitFlashSecondsLeft = 0): void {
+  update(position: CoursePoint, frame: CourseFrame, angle: number, hitFlashSecondsLeft = 0,
+    transition?: LaneTransition): void {
+    // Turn the nose locally while preserving the course-aligned root pose.
+    this.steering.rotation.y = transition
+      ? -transition.direction * (20 * Math.PI / 180) * Math.sin(Math.PI * transition.progress) ** 2 : 0
     this.hitFlash.visible = hitFlashSecondsLeft > 0
     this.hitFlash.material.opacity = hitFlashSecondsLeft > 0
       ? 0.8 * (0.5 + 0.5 * Math.cos(2 * Math.PI * hitFlashSecondsLeft / 0.1)) : 0

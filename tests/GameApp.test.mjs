@@ -78,6 +78,39 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
+test('model steering follows the active hop, freezes at pause and resets on title return', async () => {
+  const { app, session } = createView()
+  app.playerView = await loadPlayerView()
+  const steering = app.playerView.object.getObjectByName('player-steering')
+  session.setReady()
+  startRunning(session)
+  session.moveLane(1)
+  session.advance(0.1)
+  app.updateView()
+  assert.ok(steering.rotation.y < 0)
+  const yaw = steering.rotation.y
+  session.moveLane(-1)
+  app.updateView()
+  assert.equal(steering.rotation.y, yaw)
+  session.pause()
+  session.advance(1)
+  app.updateView()
+  assert.equal(steering.rotation.y, yaw)
+  session.resume()
+  session.advance(0.2)
+  app.updateView()
+  assert.ok(steering.rotation.y > 0)
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  session.returnToTitle()
+  app.updateView()
+  assert.equal(steering.rotation.y, 0)
+  app.playerView.dispose()
+  app.obstacleView.dispose()
+  app.lighting.dispose()
+  app.followLight.dispose()
+})
+
 test('course lighting selects fixtures by view distance through lane changes, pauses, finish and title return', () => {
   const { app, session } = createView({ course: createRectangleCourse(), startDistance: 90 })
   const assertSelected = () => {

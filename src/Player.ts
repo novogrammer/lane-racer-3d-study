@@ -1,5 +1,5 @@
 import { LaneMovement } from './LaneMovement.ts'
-import type { LaneDirection } from './LaneMovement.ts'
+import type { LaneDirection, LaneTransition } from './LaneMovement.ts'
 import type { ObstaclePenalty } from './Obstacle.ts'
 
 export interface PlayerConfig {
@@ -46,6 +46,7 @@ export class Player {
   get lane(): number { return this.lanes.lane }
   get targetLane(): number { return this.lanes.targetLane }
   get laneAngle(): number { return this.lanes.angle }
+  get laneTransition(): LaneTransition | undefined { return this.lanes.transition }
   get isSlowed(): boolean { return this.recoveringFromContact }
   get hitFlashSecondsLeft(): number { return this.hitFlashSecondsValue }
   get isHitFlashing(): boolean { return this.hitFlashSecondsValue > 0 }
