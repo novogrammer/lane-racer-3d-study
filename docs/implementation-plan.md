@@ -21,7 +21,8 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | `src/GameSession.ts` | `GameSession`がタイトル・走行・一時停止・結果の遷移、Runの初期化、スタート時の障害物レーン抽選、環境による再開条件を管理 |
 | `src/GameAudio.ts` | `GameAudio`が4素材の読み込み、音源と再生時計、一時停止・再開、ゴール時のフェードと解放を所有 |
 | `src/GameUI.ts` | `GameUI`がDOMの生成・表示切替・操作・フォーカスを所有し、`dispose()`でDOMと購読を破棄 |
-| `src/GameApp.ts` | `GameApp`がレンダラー、光源、カメラ、各View、サイズ監視、イベントとループを所有 |
+| `src/GameApp.ts` | `GameApp`がレンダラー、光源、カメラ、各View、GamePostProcessing、サイズ監視、イベントとループを所有 |
+| `src/GamePostProcessing.ts` | `GamePostProcessing`がシーンパス・ブルーム・RenderPipelineとそれらのリソースを所有 |
 | `src/main.ts` | 調整用設定、`GameApp`の起動とHMR時の破棄 |
 
 コース・走行・カメラ・障害物と天井照明の主要な調整値は`src/main.ts`の`settings`に置く。表示や音の一部の値は各クラス内にある（下表）。現在は凹型のチューブコースとし、メイン直線160、バック直線32、左右の短いつなぎ各24、R32の右90度カーブ6個・左90度カーブ2個で構成する。直線合計240、全長約642、カーブの割合は約63％（従来の角丸四角形は直線270・全長約471・カーブ約43％）。区間の意図が分かるコメントをconfigへ残す。断面半径7、自機GLBの横幅約2.72（隣接レーン中心間の直線距離の75％）、速度連動の縦FOV60〜70度は維持する。開始距離は`startDistance: 40`でメイン直線上の40から走行する。通常速度は引き続きコース全長÷`lapSeconds: 30`で、発進速度は0。これらは調整用仮値であり、最終調整値ではない。
@@ -30,6 +31,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 | 場所 | 主な値 |
 | --- | --- |
+| `src/main.ts`の`settings.bloom` | ブルームの強さ0.3・広がり0.2・閾値0.8 |
 | `src/main.ts`の`settings` | コース形状・断面半径、開始距離、通常速度の基準時間、加速係数、ゴール後の減速基準時間、レーン移動時間、自機・障害物の寸法、障害物配置とペナルティ、カメラ、天井照明の間隔・強さ・到達距離・減衰 |
 | `src/Player.ts` | 接触後のダメージエフェクト0.5秒、設定省略時の走行・ペナルティの既定値 |
 | `src/GameSession.ts` | カウントダウン合計3秒 |
@@ -37,7 +39,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | `src/CourseView.ts` | コース表面とレーン線の材質・色、メッシュの分割数 |
 | `src/CourseLighting.ts` | 天井器具の半径・分割数・発光材質、天井面への配置とPointLightの下方オフセット |
 | `src/StartFinishView.ts` | チェッカー帯の奥行き・浮き量・分割数・材質・マス数の計算 |
-| `src/ObstacleView.ts` | 機雷GLBの発光材質に掛ける倍率0.5〜1.5、周期0.5秒 |
+| `src/ObstacleView.ts` | 機雷GLBの発光材質に掛ける倍率0.5〜5.5、周期0.5秒 |
 | `src/PlayerView.ts` | 自機モデルの拡縮と接触時の仮エフェクト |
 | `src/GameAudio.ts` | BGM開始の予約3秒、ゴール後のフェード2秒、通常ゲイン1 |
 | `src/GameUI.ts`・`src/style.scss` | GO!の表示1秒、UIの寸法・配色・高さ基準の倍率 |
@@ -51,7 +53,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 - `WebGPURenderer`を`three/webgpu`から利用する。
 - 更新と描画を`renderer.setAnimationLoop()`にまとめる。
 - WebGPU非対応環境では同レンダラーのWebGL 2バックエンドを利用する。別の`WebGLRenderer`へ手動で切り替える設計は不要。
-- カスタムシェーダーにはTSLを優先し、現在はチェッカー帯と障害物の発光に使用する。
+- カスタムシェーダーにはTSLを優先し、現在はチェッカー帯・障害物の発光・ブルームに使用する。
 
 以上は[Three.js公式ガイド](https://threejs.org/manual/pages/webgpurenderer)に沿う。WebGPUの初期化は非同期で、同ガイドは`setAnimationLoop()`を推奨している。
 
@@ -96,6 +98,14 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 自動テストでPlayer単体の加速・レーン移動・接触ペナルティとダメージエフェクトの独立、ゴール後の減速とレーン固定を確認する。GameSessionのテストではゴール前後でPlayerの参照が変わらず、車停止後も同じダメージエフェクトタイマーが終了し、タイトル復帰で新しいPlayerになることを確認する。ブラウザーでの見た目は未確認。
 
+### ブルームの描画パイプライン
+
+`GamePostProcessing`が`pass(scene, camera)`、`bloom(sceneColor, strength, radius, threshold)`、`RenderPipeline`を所有する。シーンのHDRカラーへブルームを加算して`pipeline.outputNode`に設定し、出力の色変換はRenderPipelineの既定処理を使う。`src/main.ts`に`settings.bloom = { strength: 0.3, radius: 0.2, threshold: 0.8 }`を置く。機雷の点滅ノード・倍率・色は変更しない。MRTによる選択的な抽出は行わず、3D画面全体の輝度から抽出する。
+
+GameAppの`setAnimationLoop()`内で`postProcessing.render()`を呼ぶ。サイズとピクセル比は従来どおりレンダラーへ設定し、シーンパスとブルームのターゲットは各ノードが描画時に追従する。DOM UIはこのパイプラインへ含めない。WebGPURenderer内部のWebGL 2フォールバックでも同じ構成を使い、別の描画系への分岐は設けない。終了時はループを止めた後、RenderPipelineの出力マテリアル、ブルームの内部ターゲットと材質、シーンパスのターゲットをそれぞれ解放してからレンダラーを解放する。disposeは複数回呼んでも一度だけ解放する。
+
+CPU上の自動テストでシーン・カメラ・設定の接続、描画の委譲、内部ターゲットの一度だけの解放を確認する。GPUによる実描画、両バックエンドの動作・見た目・負荷はブラウザー未確認。
+
 ### 自機GLBの読み込み
 
 `PlayerView.load(url)`はThree.jsの`GLTFLoader`で`src/assets/models/player.glb`を読み込む。GameAppがViteのURL参照を渡し、起動準備中に読み込み完了を待つ。`src/main.ts`で`playerSize = 0.75 * 2 * pipeRadius * Math.sin(Math.PI / 12)`として、30度間隔のレーン中心間の直線距離の75％を車幅にする。モデルの境界から横幅を求め、`playerSize / width`で一様に拡縮して中心を原点へ合わせる。ルートGroupが従来の走行位置・姿勢を持ち、子のモデルはローカル+Zを前方、+Yを上として扱う。編集用データは`art/player.blend`。
@@ -116,7 +126,7 @@ TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りか
 
 ### 障害物のemissive明滅（実装済み）
 
-`ObstacleView.load(url)`で`src/assets/models/obstacle-mine.glb`を読み込み、GameAppの起動準備で完了を待つ。編集用データは`art/obstacle-mine.blend`。横幅を`obstacleSize`へ一様に拡縮し、境界の中心を原点へ合わせ、トゲを含む高さの半分 + 0.03を表面からのオフセットにする。判定長`obstacle.length`は表示の拡縮には使用しない。元の金属材質を維持し、emissiveが黒以外の材質だけ`MeshStandardNodeMaterial`へコピーする。`emissiveNode = materialEmissive * (1 - 0.5 * cos(4πt))`とし、元の発光色・強さに0.5〜1.5の倍率を掛ける。周期0.5秒、全障害物で同じ位相となる調整用仮値。初期倍率は0.5で、追加のライト・ブルームは使わない。
+`ObstacleView.load(url)`で`src/assets/models/obstacle-mine.glb`を読み込み、GameAppの起動準備で完了を待つ。編集用データは`art/obstacle-mine.blend`。横幅を`obstacleSize`へ一様に拡縮し、境界の中心を原点へ合わせ、トゲを含む高さの半分 + 0.03を表面からのオフセットにする。判定長`obstacle.length`は表示の拡縮には使用しない。元の金属材質を維持し、emissiveが黒以外の材質だけ`MeshStandardNodeMaterial`へコピーする。`emissiveNode = materialEmissive * (3 - 2.5 * cos(4πt))`とし、元の発光色・強さに0.5〜5.5の倍率を掛ける。周期0.5秒、全障害物で同じ位相となる調整用仮値。初期倍率は0.5で、障害物専用のライトは追加しない。ブルームは画面全体の処理を使う。
 
 現GLBは約177KB、26メッシュ定義・7材質で、画像とアニメーションを持たない。読み込み後は74個の描画パーツとなるため、各パーツにつき1個のInstancedMeshを作り、全障害物の行列を設定する。モデルのローカル変換とレーンの姿勢・位置を合成し、インスタンス用境界球も更新する。レーン再抽選ではバッチを解放して再作成し、読み込み済みのジオメトリ・材質を再利用する。終了時はインスタンス用リソースとGLBのリソースを一度ずつ解放する。読み込み中に配置が更新された場合は最新の配置を使い、dispose後に読み込みが完了した場合もリソースを解放する。
 

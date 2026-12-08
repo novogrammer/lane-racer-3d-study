@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace } from 'three/webgpu'
+import { GamePostProcessing } from '../src/GamePostProcessing.ts'
+
+test('bloom uses the configured scene, camera and parameters without changing the renderer output transform', () => {
+  const renderer = { toneMapping: NoToneMapping, outputColorSpace: SRGBColorSpace }
+  const scene = new Scene()
+  const camera = new PerspectiveCamera()
+  const post = new GamePostProcessing(renderer, scene, camera, { strength: 0.3, radius: 0.2, threshold: 0.8 })
+  assert.equal(post.scenePass.scene, scene)
+  assert.equal(post.scenePass.camera, camera)
+  assert.equal(post.bloomPass.strength.value, 0.3)
+  assert.equal(post.bloomPass.radius.value, 0.2)
+  assert.equal(post.bloomPass.threshold.value, 0.8)
+  assert.equal(post.pipeline.renderer, renderer)
+  assert.equal(post.pipeline.outputColorTransform, true)
+  assert.equal(renderer.toneMapping, NoToneMapping)
+  assert.equal(renderer.outputColorSpace, SRGBColorSpace)
+  post.dispose()
+})
+
+test('post-processing renders through the pipeline and releases all render targets once', t => {
+  const post = new GamePostProcessing({ toneMapping: NoToneMapping, outputColorSpace: SRGBColorSpace },
+    new Scene(), new PerspectiveCamera(), { strength: 0.3, radius: 0.2, threshold: 0.8 })
+  const render = t.mock.method(post.pipeline, 'render', () => {})
+  const resources = [post.scenePass, post.scenePass.renderTarget, post.bloomPass,
+    post.bloomPass._renderTargetBright, ...post.bloomPass._renderTargetsHorizontal,
+    ...post.bloomPass._renderTargetsVertical, post.pipeline._quadMesh.material]
+  const counts = new Map(resources.map(resource => [resource, 0]))
+  for (const resource of resources) {
+    resource.addEventListener('dispose', () => counts.set(resource, counts.get(resource) + 1))
+  }
+  post.render()
+  assert.equal(render.mock.callCount(), 1)
+  post.dispose()
+  post.dispose()
+  post.render()
+  assert.equal(render.mock.callCount(), 1)
+  for (const count of counts.values()) assert.equal(count, 1)
+})

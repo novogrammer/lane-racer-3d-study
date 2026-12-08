@@ -16,6 +16,8 @@ import type { CourseShape } from './CourseView.ts'
 import { PlayerView } from './PlayerView.ts'
 import { GameSession } from './GameSession.ts'
 import { GameAudio } from './GameAudio.ts'
+import { GamePostProcessing } from './GamePostProcessing.ts'
+import type { BloomSettings } from './GamePostProcessing.ts'
 import { GameUI } from './GameUI.ts'
 import { ObstacleView } from './ObstacleView.ts'
 import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
@@ -24,6 +26,7 @@ export interface GameSettings {
   course: CourseConfig
   courseShape: CourseShape
   lighting: CourseLightingSettings
+  bloom: BloomSettings
   startDistance: number
   lapSeconds: number
   driveAcceleration: number
@@ -64,6 +67,7 @@ export class GameApp {
   private readonly followLight = new PointLight(0xffffff, 100, 40, 2)
   private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 2)
   private readonly camera: PerspectiveCamera
+  private readonly postProcessing: GamePostProcessing
   private readonly renderer = new WebGPURenderer({ antialias: true })
   private readonly resizeObserver: ResizeObserver
   private readonly touchScreen = window.matchMedia('(hover: none) and (pointer: coarse)')
@@ -105,6 +109,7 @@ export class GameApp {
     this.camera.add(this.audio.listener)
     this.scene.background = new Color(0x17252c)
     this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object)
+    this.postProcessing = new GamePostProcessing(this.renderer, this.scene, this.camera, settings.bloom)
     this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
     this.ui = new GameUI(container, {
@@ -190,6 +195,7 @@ export class GameApp {
     await this.startPromise?.catch(() => undefined)
     if (this.rendererReady) await this.renderer.setAnimationLoop(null)
     await this.audio.dispose()
+    this.postProcessing.dispose()
     this.courseView.dispose()
     this.startFinishView.dispose()
     this.playerView.dispose()
@@ -281,6 +287,6 @@ export class GameApp {
     this.session.setEnvironment(!document.hidden && this.windowActive, this.isPortraitPhone())
     this.advanceTo(time)
     this.refresh()
-    this.renderer.render(this.scene, this.camera)
+    this.postProcessing.render()
   }
 }

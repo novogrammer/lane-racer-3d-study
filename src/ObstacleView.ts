@@ -28,7 +28,7 @@ export class ObstacleView {
     const { scene } = await new GLTFLoader().loadAsync(url)
     const materials = new Map<Material, Material>()
     // Modulate only the GLB's emissive parts, preserving their colors and PBR properties.
-    const strength = this.animationTime.mul(4 * Math.PI).cos().mul(-0.5).add(1)
+    const strength = this.animationTime.mul(4 * Math.PI).cos().mul(-2.5).add(3)
     const prepareMaterial = (source: Material): Material => {
       const existing = materials.get(source)
       if (existing) return existing
