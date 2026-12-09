@@ -1,4 +1,4 @@
-import { SphereGeometry, Group, HemisphereLight, InstancedMesh, Matrix4, MeshStandardMaterial, PointLight } from 'three/webgpu'
+import { SphereGeometry, Group, HemisphereLight, InstancedMesh, Matrix4, MeshStandardMaterial, SpotLight } from 'three/webgpu'
 import type { Course } from './Course.ts'
 
 export interface CourseLightingSettings {
@@ -7,6 +7,8 @@ export interface CourseLightingSettings {
   distance: number
   decay: number
   color: number
+  angle: number
+  penumbra: number
   hemisphere: { skyColor: number; groundColor: number; intensity: number }
   shadow: { mapSize: number; near: number; normalBias: number }
   fixture: { color: number; emissive: number; emissiveIntensity: number; lightOffset: number }
@@ -15,7 +17,7 @@ export interface CourseLightingSettings {
 export class CourseLighting {
   readonly object = new Group()
   readonly fixtures: InstancedMesh<SphereGeometry, MeshStandardMaterial>
-  readonly lights: readonly PointLight[]
+  readonly lights: readonly SpotLight[]
   readonly hemisphereLight: HemisphereLight
   readonly spacing: number
   private readonly course: Course
@@ -50,7 +52,7 @@ export class CourseLighting {
     this.fixtures.instanceMatrix.needsUpdate = true
     this.fixtures.computeBoundingSphere()
     this.lights = Array.from({ length: 4 }, () => {
-      const light = new PointLight(settings.color, settings.intensity, settings.distance, settings.decay)
+      const light = new SpotLight(settings.color, settings.intensity, settings.distance, settings.angle, settings.penumbra, settings.decay)
       light.castShadow = true
       light.shadow.mapSize.set(settings.shadow.mapSize, settings.shadow.mapSize)
       light.shadow.camera.near = settings.shadow.near
@@ -58,7 +60,7 @@ export class CourseLighting {
       light.shadow.normalBias = settings.shadow.normalBias
       return light
     })
-    this.object.add(this.hemisphereLight, this.fixtures, ...this.lights)
+    this.object.add(this.hemisphereLight, this.fixtures, ...this.lights, ...this.lights.map(light => light.target))
     this.update(0)
   }
 
@@ -73,6 +75,7 @@ export class CourseLighting {
       const fixture = (rear + index) % this.fixtures.count
       const frame = this.course.sample(fixture * this.spacing)
       light.position.set(frame.x, frame.y + this.course.config.pipeRadius - this.lightOffset, frame.z)
+      light.target.position.set(frame.x, frame.y - this.course.config.pipeRadius, frame.z)
       // Only the outgoing rear and incoming far-front lights change strength.
       const weight = index === 0 ? 1 - progress : index === 3 ? progress : 1
       light.intensity = this.intensity * weight

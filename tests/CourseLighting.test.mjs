@@ -10,7 +10,7 @@ const positions = lighting => lighting.lights.map(light => light.position.toArra
 test('custom lighting settings reach every pooled light and survive reassignment', () => {
   const course = createRectangleCourse()
   const settings = {
-    spacing: 28, color: 0xffbb88, intensity: 75, distance: 56, decay: 1.8,
+    spacing: 28, color: 0xffbb88, intensity: 75, distance: 56, decay: 1.8, angle: Math.PI / 2.5, penumbra: 0.4,
     hemisphere: { skyColor: 0x99bbff, groundColor: 0x334455, intensity: 0.7 },
     shadow: { mapSize: 512, near: 0.25, normalBias: 0.04 },
     fixture: { color: 0xbbccdd, emissive: 0xffccaa, emissiveIntensity: 2.3, lightOffset: 1.75 },
@@ -27,6 +27,10 @@ test('custom lighting settings reach every pooled light and survive reassignment
   for (const rear of [0, 3, lighting.fixtures.count - 1]) {
     lighting.update((rear + 0.25) * lighting.spacing)
     lighting.lights.forEach((light, index) => {
+      assert.equal(light.isSpotLight, true)
+      assert.equal(light.angle, settings.angle)
+      assert.equal(light.penumbra, settings.penumbra)
+      assert.equal(light.target.parent, lighting.object)
       assert.equal(light.color.getHex(), settings.color)
       assert.equal(light.distance, settings.distance)
       assert.equal(light.decay, settings.decay)
@@ -37,6 +41,7 @@ test('custom lighting settings reach every pooled light and survive reassignment
       assert.equal(light.shadow.normalBias, settings.shadow.normalBias)
       const frame = course.sample(((rear + index) % lighting.fixtures.count) * lighting.spacing)
       assert.deepEqual(light.position.toArray(), [frame.x, frame.y + 7 - settings.fixture.lightOffset, frame.z])
+      assert.deepEqual(light.target.position.toArray(), [frame.x, frame.y - 7, frame.z])
       const weight = [0.75, 1, 1, 0.25][index]
       assert.ok(Math.abs(light.intensity - settings.intensity * weight) < 1e-9)
     })
@@ -80,6 +85,12 @@ test('four fixed lights reassign at a fixture, with one behind and three ahead',
   assert.deepEqual(positions(lighting), after)
   assert.deepEqual(lighting.lights, pool)
   lighting.lights.forEach(light => {
+    assert.equal(light.isSpotLight, true)
+    assert.equal(light.angle, Math.PI / 3)
+    assert.equal(light.penumbra, 0.3)
+    assert.equal(light.target.position.x, light.position.x)
+    assert.equal(light.target.position.z, light.position.z)
+    assert.ok(light.target.position.y < light.position.y)
     assert.equal(light.distance, 40)
     assert.equal(light.castShadow, true)
     assert.equal(light.shadow.camera.far, light.distance)

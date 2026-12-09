@@ -10,7 +10,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | --- | --- |
 | `src/Course.ts` | `Course`が設定・区間・全長を保持し、`locate(distance)`で区間位置、`sample(distance)`と`pointAt(distance, angle, inwardOffset)`で中心線と断面位置を計算 |
 | `src/StartFinishView.ts` | `StartFinishView`がスタート・ゴールの帯メッシュとTSLのチェッカー模様を持つStandard系マテリアルを所有 |
-| `src/CourseLighting.ts` | `CourseLighting`が天井の発光器具と4灯のPointLightを所有し、表示用進行位置から後方1灯・前方3灯を選択 |
+| `src/CourseLighting.ts` | `CourseLighting`が天井の発光器具と4灯のSpotLightを所有し、表示用進行位置から後方1灯・前方3灯を選択 |
 | `src/CourseView.ts` | `CourseView`がハーフパイプ／チューブの表示メッシュ、下半分7本のレーン位置ガイドとその描画リソースを所有 |
 | `src/BoostGate.ts` | 加速ゲートのID・中心線距離・レーン・判定長の設定型 |
 | `src/BoostGateView.ts` | `BoostGateView`が発光リング群と共有geometry・materialを所有し、`dispose()`で解放 |
@@ -34,7 +34,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | 場所 | 主な値 |
 | --- | --- |
 | `src/main.ts`の`settings.boostGates`・`boostGateAppearance`・`boostSpeedMultiplier`・`boostDurationSeconds` | 固定3地点・レーン・判定長2、リング内径4.8・線径0.08・中心高さ1.98・発光強度2、釣り合い速度倍率2・持続1秒 |
-| `src/main.ts`の`settings.lighting` | PointLightの色・強さ・間隔・到達距離・減衰、補助光の色と強さ、影の解像度・near・normalBias、器具の色・発光・光源オフセット |
+| `src/main.ts`の`settings.lighting` | SpotLightの色・強さ・間隔・到達距離・減衰・照射角・penumbra、補助光の色と強さ、影の解像度・near・normalBias、器具の色・発光・光源オフセット |
 | `src/main.ts`の`settings.bloom` | ブルームの強さ0.9・広がり0.2・閾値1.0 |
 | `src/main.ts`の`settings` | コース形状・断面半径、開始距離、通常速度の基準時間、加速係数、ゴール後の減速基準時間、レーン移動時間、自機・障害物の寸法、障害物配置とペナルティ、カメラ、天井照明の間隔・強さ・到達距離・減衰 |
 | `src/Player.ts` | 接触後のダメージエフェクト0.5秒、設定省略時の走行・ペナルティの既定値 |
@@ -163,22 +163,25 @@ TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りか
 ```ts
 lighting: {
   spacing: 40, color: 0xffffff, intensity: 30, distance: 40, decay: 2,
+  angle: Math.PI / 3, penumbra: 0.3,
   hemisphere: { skyColor: 0xffffff, groundColor: 0x4b6570, intensity: 1.5 },
   shadow: { mapSize: 1024, near: 0.1, normalBias: 0.02 },
   fixture: { color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1, lightOffset: 1 },
 }
 ```
 
+SpotLightは各器具と同じ進行位置で真下へ向ける。`update()`で光源位置に加え、`light.target.position`を同じ断面の底面へ更新する。各targetも照明Groupの子に追加し、レンダラーがワールド行列を更新できるようにする。`angle: Math.PI / 3`は片側60度・全角120度、`penumbra: 0.3`は照射範囲の縁のぼかし。影用カメラの画角はSpotLightに追従し、1灯1方向・4灯で最大4回の影描画になる。
+
 `fixture.lightOffset`は天井の器具中心から光源までの下方距離。`shadow.mapSize`は正方形の影マップの幅・高さへ適用する。補助光は同じ照明Groupへ追加し、CourseLightingが生成・解放する。カスタム設定を渡したテストで色・強度・影設定・器具からの距離が反映され、光源を再割り当てしても設定が維持されることを確認する。
 
 - チューブ天井の照明器具をコース中心線の距離に沿って等間隔で配置する。間隔約40・現コース16灯を目安とし、閉路の継ぎ目も考慮する。半径0.5の`SphereGeometry`（経度16・緯度12分割）を発光マテリアルで表示する。
-- PointLightの位置は球体の各器具の中心から1下に固定する。器具の発光表示と、周囲を照らすPointLightの対象選択を分ける。
-- 表示用の進行位置`startDistance + session.viewDistance`から、中心線上で直近の後方1灯と前方3灯を選ぶ。始点・終点は循環する並びとして扱う。PointLightは4個を使い回し、対象外の器具について照明計算を行わない。器具と同じ進行位置になった時点で後方側に含める。
-- 照明間の進行率`p = (周回内の進行位置 - 後方器具の距離) / 実間隔`を0〜1に制限し、後方から順に強さを`基準値 × [1 - p, 1, 1, p]`とする。照明間隔全体で線形にフェードし、時間ベースの更新や追加のPointLightは使わない。通過時には対象を切り替え、0％になった後方の分を0％の新しい最前方へ割り当てる。位置は器具の下に固定し、距離減衰はPointLightの通常の設定で扱う。
+- SpotLightの位置は球体の各器具の中心から1下に固定する。器具の発光表示と、周囲を照らすSpotLightの対象選択を分ける。
+- 表示用の進行位置`startDistance + session.viewDistance`から、中心線上で直近の後方1灯と前方3灯を選ぶ。始点・終点は循環する並びとして扱う。SpotLightは4個を使い回し、対象外の器具について照明計算を行わない。器具と同じ進行位置になった時点で後方側に含める。
+- 照明間の進行率`p = (周回内の進行位置 - 後方器具の距離) / 実間隔`を0〜1に制限し、後方から順に強さを`基準値 × [1 - p, 1, 1, p]`とする。照明間隔全体で線形にフェードし、時間ベースの更新や追加のSpotLightは使わない。通過時には対象を切り替え、0％になった後方の分を0％の新しい最前方へ割り当てる。位置は器具の下に固定し、距離減衰はSpotLightの通常の設定で扱う。
 - ゴール後は表示用の進行位置に追従し、停止・一時停止時は対象と強さを維持する。タイトル復帰時は開始位置で対象と強さを更新する。
-- HemisphereLightは維持する。影は上記の設定で生成し、環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ1.5。天井PointLightの調整用仮値は白色`0xffffff`、基準の強さ30、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。PointLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
+- HemisphereLightは維持する。影は上記の設定で生成し、環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ1.5。天井SpotLightの調整用仮値は白色`0xffffff`、基準の強さ30、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。SpotLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
 
-`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のPointLight、1個のHemisphereLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。照明の調整値はすべて`src/main.ts`の`settings.lighting`から必須で受け取り、クラス側に設定省略時の既定値を持たせない。
+`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のSpotLight、1個のHemisphereLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。照明の調整値はすべて`src/main.ts`の`settings.lighting`から必須で受け取り、クラス側に設定省略時の既定値を持たせない。
 
 自動テストで球形状と天井面への中心配置、等間隔配置、切り替え前の位置維持、進行率に応じた強さと停止時の維持、通過時と周回の継ぎ目での光源ごとの強さの連続性、ゴール後・一時停止・タイトル復帰の追従、リソース解放を確認する。ブラウザーでの見た目・実機での負荷は未確認。
 
@@ -600,7 +603,7 @@ camera.up      = U
 - `PlayerView.dispose()`：GLBのジオメトリ・マテリアル・テクスチャを重複なく解放し、親から外す。
 - `ObstacleView.dispose()`：InstancedMeshと共有ジオメトリ・マテリアル・テクスチャを解放し、障害物群を親から外す。
 - `StartFinishView.dispose()`：チェッカー帯のジオメトリとノードマテリアルを解放し、メッシュを親から外す。
-- `CourseLighting.dispose()`：器具のインスタンス描画用リソース、共有ジオメトリ・マテリアル、4個のPointLightを解放し、グループを親から外す。
+- `CourseLighting.dispose()`：器具のインスタンス描画用リソース、共有ジオメトリ・マテリアル、4個のSpotLightを解放し、グループを親から外す。
 - `GameAudio.dispose()`：音源を停止・切断し、各AudioとListenerのゲインを切断する。Audioへの参照を解放し、Listenerをカメラから外す。Three.jsの共有AudioContextは閉じずに残す。
 - `GameUI.dispose()`：生成したDOMを外し、ボタン操作・フォーカス管理のイベント購読を解除する。
 - `GameApp.dispose()`：非同期初期化の完了を待って描画ループを停止し、各View・照明・音声・レンダラーを解放する。サイズ監視とイベント購読を解除し、Canvasを取り外す。
