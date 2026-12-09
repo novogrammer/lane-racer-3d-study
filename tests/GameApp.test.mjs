@@ -22,7 +22,7 @@ function createView(config = {}) {
   Object.assign(app, {
     course, session,
     settings: { startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
-      camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 } },
+      camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
     lighting: new CourseLighting(course),
     followLight: new PointLight(0xffffff, 100, 40, 2),

@@ -53,7 +53,7 @@ const settings: GameSettings = {
   })),
   obstacleSize: 2,
   obstaclePenalty: { resistance: 50, durationSeconds: 0.35 },
-  camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 19, height: 2, lookAhead: 6, targetDepth: 5.5 },
+  camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 },
 }
 
 const app = new GameApp(document.querySelector<HTMLDivElement>('#app')!, settings)
