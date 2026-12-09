@@ -7,7 +7,6 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8,
 test('player owns startup acceleration and lane movement without a race or renderer', () => {
   const player = new Player({ speed: 10, laneMoveSeconds: 0.2 })
   assert.equal(player.speed, 0)
-  assert.equal(player.isSlowed, false)
   assert.equal(player.isHitFlashing, false)
   player.moveLane(1)
   player.moveLane(1)
@@ -31,7 +30,6 @@ test('player contact resets resistance and flash while their durations remain in
   near(player.hitFlashSecondsLeft, 0.5)
   for (let i = 0; i < 60; i++) player.advanceDriving(1 / 120)
   assert.equal(player.isHitFlashing, false)
-  assert.equal(player.isSlowed, true)
   near(player.resistanceSecondsLeft, 0.5)
 })
 
@@ -57,5 +55,23 @@ test('constant finish deceleration stops full speed in two seconds and half spee
     const player = new Player({ speed: 10, initialSpeed: speed })
     for (let i = 0; i < speed / 5 * 120; i++) player.advanceAfterFinish(1 / 120, 5)
     assert.equal(player.speed, 0)
+  }
+})
+
+test('the same driving equation approaches normal speed from either side without a cap or snap', () => {
+  for (const initialSpeed of [9.95, 10, 10.05, 15]) {
+    const player = new Player({ speed: 10, initialSpeed, driveAcceleration: 24 })
+    for (let step = 0; step < 120; step++) {
+      const previousSpeed = player.speed
+      player.advanceDriving(1 / 120)
+      if (initialSpeed < 10) {
+        assert.ok(player.speed > previousSpeed && player.speed < 10)
+      } else if (initialSpeed > 10) {
+        assert.ok(player.speed < previousSpeed && player.speed > 10)
+      } else {
+        assert.equal(player.speed, 10)
+      }
+    }
+    assert.ok(Math.abs(player.speed - 10) < Math.abs(initialSpeed - 10) || initialSpeed === 10)
   }
 })

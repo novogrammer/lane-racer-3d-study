@@ -70,7 +70,6 @@ export class Run {
   }
 
   get speed(): number { return this.player.speed }
-  get isSlowed(): boolean { return this.player.isSlowed }
   get hitCount(): number { return this.hitIds.size }
   get hitFlashSecondsLeft(): number { return this.player.hitFlashSecondsLeft }
   get resistanceSecondsLeft(): number { return this.player.resistanceSecondsLeft }

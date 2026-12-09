@@ -19,7 +19,6 @@ export class Player {
   private speedValue: number
   private obstacleResistance = 0
   private resistanceSecondsValue = 0
-  private recoveringFromContact = false
   private hitFlashSecondsValue = 0
 
   constructor(config: PlayerConfig) {
@@ -27,8 +26,8 @@ export class Player {
     if (!Number.isFinite(speed) || speed <= 0) throw new Error('Player speed must be finite and positive.')
     this.normalSpeed = speed
     this.speedValue = config.initialSpeed ?? 0
-    if (!Number.isFinite(this.speedValue) || this.speedValue < 0 || this.speedValue > speed) {
-      throw new Error('Initial speed must be finite and between zero and normal speed.')
+    if (!Number.isFinite(this.speedValue) || this.speedValue < 0) {
+      throw new Error('Initial speed must be finite and non-negative.')
     }
     this.driveAcceleration = config.driveAcceleration ?? 24
     if (!Number.isFinite(this.driveAcceleration) || this.driveAcceleration <= 0) {
@@ -47,7 +46,6 @@ export class Player {
   get targetLane(): number { return this.lanes.targetLane }
   get laneAngle(): number { return this.lanes.angle }
   get laneTransition(): LaneTransition | undefined { return this.lanes.transition }
-  get isSlowed(): boolean { return this.recoveringFromContact }
   get hitFlashSecondsLeft(): number { return this.hitFlashSecondsValue }
   get isHitFlashing(): boolean { return this.hitFlashSecondsValue > 0 }
   get resistanceSecondsLeft(): number { return this.resistanceSecondsValue }
@@ -57,7 +55,6 @@ export class Player {
   /** Called only for a newly detected contact; Run owns contact deduplication. */
   hit(): void {
     this.hitFlashSecondsValue = 0.5
-    this.recoveringFromContact = true
     this.obstacleResistance = this.obstaclePenalty.resistance
     this.resistanceSecondsValue = this.obstaclePenalty.durationSeconds
   }
@@ -66,7 +63,6 @@ export class Player {
   setObstacleResistance(resistance: number): void {
     if (!Number.isFinite(resistance) || resistance < 0) throw new Error('Obstacle resistance must be finite and non-negative.')
     this.obstacleResistance = resistance
-    if (resistance > 0) this.recoveringFromContact = true
     this.resistanceSecondsValue = 0
   }
 
@@ -74,18 +70,14 @@ export class Player {
     this.advanceFlash(seconds)
     const acceleration = this.driveAcceleration * (1 - (this.speedValue / this.normalSpeed) ** 2)
     const resistanceSeconds = this.resistanceSecondsValue > 0 ? Math.min(seconds, this.resistanceSecondsValue) : seconds
-    this.speedValue = Math.max(0, Math.min(this.normalSpeed,
-      this.speedValue + acceleration * seconds - this.obstacleResistance * resistanceSeconds))
+    this.speedValue = Math.max(0,
+      this.speedValue + acceleration * seconds - this.obstacleResistance * resistanceSeconds)
     if (this.resistanceSecondsValue > 0) {
       this.resistanceSecondsValue = Math.max(0, this.resistanceSecondsValue - seconds)
       if (this.resistanceSecondsValue < 1e-12) {
         this.resistanceSecondsValue = 0
         this.obstacleResistance = 0
       }
-    }
-    if (this.obstacleResistance === 0 && this.speedValue >= this.normalSpeed * 0.99) {
-      this.speedValue = this.normalSpeed
-      this.recoveringFromContact = false
     }
     this.lanes.advance(seconds, visit)
   }

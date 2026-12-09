@@ -15,10 +15,9 @@ const near = (actual, expected, tolerance = 1e-8) => assert.ok(
   `${actual} != ${expected}`,
 )
 
-test('a standing start accelerates from zero without looking like an obstacle penalty', () => {
+test('a standing start accelerates from zero and approaches normal speed', () => {
   const run = new Run({ course, speed: 16, driveAcceleration: 24 })
   assert.equal(run.speed, 0)
-  assert.equal(run.isSlowed, false)
   run.advance(Run.stepSeconds)
   near(run.speed, 24 / 120)
   assert.equal(run.distance, 0)
@@ -26,10 +25,8 @@ test('a standing start accelerates from zero without looking like an obstacle pe
   run.advance(0.5 - Run.stepSeconds)
   assert.ok(run.speed > 0 && run.speed < 16)
   assert.ok(run.distance > 0 && run.distance < 8)
-  assert.equal(run.isSlowed, false)
   run.advance(2)
-  assert.equal(run.speed, 16)
-  assert.equal(run.isSlowed, false)
+  assert.ok(run.speed > 15.9 && run.speed < 16)
 })
 
 test('standing-start timing is frame independent and initial speeds must be valid', () => {
@@ -39,7 +36,7 @@ test('standing-start timing is frame independent and initial speeds must be vali
   for (let i = 0; i < 288; i++) split.advance(1 / 144)
   near(whole.speed, split.speed)
   near(whole.distance, split.distance)
-  for (const initialSpeed of [-1, 17, NaN, Infinity]) {
+  for (const initialSpeed of [-1, NaN, Infinity]) {
     assert.throws(() => new Run({ course, speed: 16, initialSpeed }))
   }
 })
@@ -50,7 +47,6 @@ test('obstacles detect swept travel without hitting other lanes', () => {
     run.advance(Run.stepSeconds)
     near(run.distance, 2)
     near(run.resistanceSecondsLeft, lane === 3 ? 0.25 : 0)
-    assert.equal(run.isSlowed, lane === 3)
     run.advance(Run.stepSeconds)
     assert.equal(run.speed < 240, lane === 3)
   }
@@ -70,7 +66,7 @@ test('hit flash lasts 0.5 active seconds independently of slowdown and is paused
   run.resume()
   run.advance(0.25)
   assert.equal(run.hitFlashSecondsLeft, 0)
-  assert.equal(run.isSlowed, true)
+  near(run.resistanceSecondsLeft, 0.5)
 })
 
 test('another obstacle resets flash to 0.5 seconds but staying inside one does not', () => {
@@ -108,11 +104,9 @@ test('entering a lane sideways inside an obstacle interval causes one penalty on
   near(run.resistanceSecondsLeft, 0.15)
   run.advance(0.2)
   assert.equal(run.resistanceSecondsLeft, 0)
-  assert.equal(run.isSlowed, true)
   assert.ok(run.distance < 40)
   run.advance(3)
-  assert.equal(run.speed, 10)
-  assert.equal(run.isSlowed, false)
+  assert.ok(run.speed > 9.99 && run.speed < 10)
 })
 
 test('the exact midpoint at a step end belongs only to the destination lane', () => {
@@ -200,21 +194,40 @@ test('curve obstacle intervals use centerline distance without lane correction',
   }
 })
 
-test('recovery snaps at 99 percent only without additional resistance', () => {
+test('speed keeps approaching normal speed after crossing 99 percent without snapping', () => {
   const run = steadyRun({ course, speed: 10 })
   run.setObstacleResistance(6)
   run.advance(Run.stepSeconds)
   assert.ok(run.speed >= 9.9 && run.speed < 10)
+  const beforeRecovery = run.speed
   run.setObstacleResistance(0)
   run.advance(Run.stepSeconds)
-  assert.equal(run.speed, 10)
+  assert.ok(run.speed > beforeRecovery && run.speed < 10)
   run.setObstacleResistance(24)
   run.advance(0.2)
   run.setObstacleResistance(0)
   run.advance(Run.stepSeconds)
   assert.ok(run.speed < 9.9)
   run.advance(3)
-  assert.equal(run.speed, 10)
+  assert.ok(run.speed > 9.99 && run.speed < 10)
+})
+
+test('above-normal speed decays consistently across frame intervals and freezes during pause', () => {
+  const config = { course, speed: 10, initialSpeed: 15 }
+  const whole = new Run(config)
+  const split = new Run(config)
+  whole.advance(0.5)
+  for (let i = 0; i < 72; i++) split.advance(1 / 144)
+  assert.ok(whole.speed > 10 && whole.speed < 15)
+  assert.ok(whole.distance > 5)
+  near(whole.speed, split.speed)
+  near(whole.distance, split.distance)
+  whole.pause()
+  const speed = whole.speed
+  const distance = whole.distance
+  whole.advance(100)
+  assert.equal(whole.speed, speed)
+  assert.equal(whole.distance, distance)
 })
 
 test('invalid obstacle definitions and penalties are rejected', () => {

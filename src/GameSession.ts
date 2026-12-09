@@ -53,7 +53,6 @@ export class GameSession {
     return this.canPlay && (this.phaseValue === 'countdown' || this.phaseValue === 'running'
       || this.phaseValue === 'result')
   }
-  get isSlowed(): boolean { return this.player.isSlowed }
   get isHitFlashing(): boolean { return this.player.isHitFlashing }
   get hitCount(): number { return this.run.hitCount }
   get obstacles(): readonly ObstacleConfig[] { return this.obstaclesValue }

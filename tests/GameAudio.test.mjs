@@ -211,6 +211,6 @@ test('contacts crossed together in one update produce one hit sound even after r
   session.begin()
   session.advance(4)
   assert.equal(session.hitCount, 2)
-  assert.equal(session.isSlowed, false)
+  assert.equal(session.player.resistanceSecondsLeft, 0)
   assert.equal(context.sources.filter(source => source.buffer.clip === 3).length, 1)
 })

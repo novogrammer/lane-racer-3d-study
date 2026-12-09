@@ -69,7 +69,6 @@ test('new contacts are notified before finish, once per advance, and results not
 test('the default start stays at zero through countdown and counts acceleration time from GO', () => {
   const session = new GameSession({ course: createCircleCourse(300), speed: 10 })
   assert.equal(session.speed, 0)
-  assert.equal(session.isSlowed, false)
   session.setReady()
   session.begin()
   session.advance(2.9)
@@ -83,7 +82,6 @@ test('the default start stays at zero through countdown and counts acceleration 
   near(session.elapsed, 0.5)
   assert.ok(session.distance > 0 && session.distance < 5)
   assert.ok(session.speed > 0 && session.speed < 10)
-  assert.equal(session.isSlowed, false)
   const speed = session.speed
   session.pause()
   session.advance(100)
@@ -178,7 +176,6 @@ test('passing an unhit obstacle after finishing cannot change braking or the rac
   session.moveLane(1)
   session.advance(0.5)
   near(session.speed, speed - 2.5)
-  assert.equal(session.isSlowed, false)
   assert.equal(session.laneAngle, angle)
   near(session.elapsed, time)
 })
@@ -292,7 +289,9 @@ test('collision uses the randomized lane exposed to the view', () => {
   assert.equal(session.obstacles[0].lane, 4)
   session.moveLane(1)
   session.advance(0.2)
-  assert.equal(session.isSlowed, true)
+  assert.equal(session.hitCount, 1)
+  assert.ok(session.player.resistanceSecondsLeft > 0)
+  assert.ok(session.speed < 10)
 })
 
 test('a late hit flash expires after the goal even if the car stops first, and freezes while hidden', () => {
@@ -329,24 +328,26 @@ test('a new run resets hit IDs, speed and timed resistance after returning to ti
   startRunning(session)
   session.advance(0.2)
   const firstSpeed = session.speed
+  const firstResistance = session.player.resistanceSecondsLeft
   assert.ok(firstSpeed < 10)
-  assert.equal(session.isSlowed, true)
+  assert.ok(firstResistance > 0)
   assert.equal(session.isHitFlashing, true)
   session.setEnvironment(false, false)
   session.advance(100)
   near(session.speed, firstSpeed)
-  assert.equal(session.isSlowed, true)
+  near(session.player.resistanceSecondsLeft, firstResistance)
   session.setEnvironment(true, false)
   session.resume()
   session.advance(100)
   assert.equal(session.phase, 'result')
   session.returnToTitle()
   near(session.speed, 10)
-  assert.equal(session.isSlowed, false)
+  assert.equal(session.player.resistanceSecondsLeft, 0)
   assert.equal(session.isHitFlashing, false)
   startRunning(session)
   session.advance(0.2)
   near(session.speed, firstSpeed)
+  near(session.player.resistanceSecondsLeft, firstResistance)
 })
 
 test('title waits for initialization and an explicit start; the completed run returns to title', () => {
