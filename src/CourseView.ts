@@ -1,6 +1,5 @@
 import {
   BufferGeometry,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -19,7 +18,6 @@ export class CourseView {
     color: 0x7398a5,
     roughness: 0.6,
     metalness: 0,
-    side: DoubleSide,
   })
   private disposed = false
 

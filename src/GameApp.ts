@@ -4,6 +4,7 @@ import {
   Scene,
   WebGPURenderer,
 } from 'three/webgpu'
+import { Inspector } from 'three/addons/inspector/Inspector.js'
 import { Course } from './Course.ts'
 import type { CourseConfig } from './Course.ts'
 import { CourseLighting } from './CourseLighting.ts'
@@ -189,6 +190,9 @@ export class GameApp {
     await this.obstacleView.load(new URL('./assets/models/obstacle-mine.glb', import.meta.url).href)
     if (this.disposed) return
     this.container.append(this.renderer.domElement)
+    const inspector = new Inspector()
+    this.renderer.inspector = inspector
+    inspector.setVisible(true)
     this.resize()
     this.session.setReady()
     this.windowActive = document.hasFocus()
