@@ -72,9 +72,6 @@ export class ObstacleView {
 
   update(obstacles: readonly ObstacleConfig[]): void {
     this.obstacles = obstacles
-    for (const batch of this.batches) batch.dispose()
-    this.batches.length = 0
-    this.object.clear()
     if (!this.model || this.disposed) return
     this.model.updateMatrixWorld(true)
     const parts: Mesh[] = []
@@ -82,12 +79,19 @@ export class ObstacleView {
       const mesh = object as Mesh
       if (mesh.isMesh) parts.push(mesh)
     })
-    for (const part of parts) {
-      const batch = new InstancedMesh(part.geometry, part.material, obstacles.length)
-      batch.name = part.name
-      this.batches.push(batch)
-      this.object.add(batch)
+    // Keep render objects and their compiled state when rerolling the same obstacles.
+    if (this.batches.length !== parts.length || this.batches.some(batch => batch.instanceMatrix.count < obstacles.length)) {
+      for (const batch of this.batches) batch.dispose()
+      this.batches.length = 0
+      this.object.clear()
+      for (const part of parts) {
+        const batch = new InstancedMesh(part.geometry, part.material, obstacles.length)
+        batch.name = part.name
+        this.batches.push(batch)
+        this.object.add(batch)
+      }
     }
+    for (const batch of this.batches) batch.count = obstacles.length
     const forward = new Vector3()
     const up = new Vector3()
     const right = new Vector3()

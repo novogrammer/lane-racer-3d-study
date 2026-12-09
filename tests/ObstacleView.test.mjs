@@ -96,21 +96,58 @@ test('obstacle instances share resources and dispose each loaded resource exactl
   assert.equal(view.object.children.length, 0)
 })
 
-test('rerolling lanes reuses GLB geometry and materials', async () => {
+test('rerolling lanes reuses meshes and instance buffers while updating transforms and bounds', async () => {
   const course = createRectangleCourse()
   const obstacle = { id: 'one', distance: 65, lane: 3, length: 2 }
   const view = await loadObstacleView(course, [obstacle])
-  const oldInstance = view.object.children[0]
   const oldMeshes = meshes(view.object)
+  const buffers = oldMeshes.map(mesh => mesh.instanceMatrix)
+  const versions = buffers.map(buffer => buffer.version)
+  const oldCenter = oldMeshes[0].boundingSphere.center.clone()
+  let disposals = 0
+  for (const mesh of oldMeshes) mesh.addEventListener('dispose', () => disposals++)
   view.update([{ ...obstacle, lane: 6 }])
   assert.ok(view.object.children.every(batch => batch.count === 1))
-  assert.equal(oldInstance.parent, null)
   meshes(view.object).forEach((mesh, i) => {
+    assert.equal(mesh, oldMeshes[i])
+    assert.equal(mesh.parent, view.object)
+    assert.equal(mesh.instanceMatrix, buffers[i])
+    assert.equal(mesh.instanceMatrix.version, versions[i] + 1)
     assert.equal(mesh.geometry, oldMeshes[i].geometry)
     assert.equal(mesh.material, oldMeshes[i].material)
   })
+  assert.equal(disposals, 0)
+  assert.ok(oldCenter.distanceTo(oldMeshes[0].boundingSphere.center) > 1)
   const position = course.pointAt(65, LANE_ANGLES[6], view.surfaceOffset)
   assert.ok(new Vector3().setFromMatrixPosition(obstaclePose(view, 0)).distanceTo(new Vector3(position.x, position.y, position.z)) < 1e-5)
+  view.dispose()
+  assert.equal(disposals, oldMeshes.length)
+})
+
+test('instance capacity is reused for fewer obstacles and rebuilt only when it must grow', async () => {
+  const obstacle = { id: 'one', distance: 65, lane: 3, length: 2 }
+  const view = await loadObstacleView(createRectangleCourse(), [obstacle])
+  const original = [...view.object.children]
+  let disposals = 0
+  for (const batch of original) batch.addEventListener('dispose', () => disposals++)
+  view.update([])
+  assert.deepEqual(view.object.children, original)
+  assert.ok(original.every(batch => batch.count === 0 && batch.boundingSphere.isEmpty()))
+  view.update([obstacle])
+  assert.deepEqual(view.object.children, original)
+  assert.equal(disposals, 0)
+  view.update([obstacle, { ...obstacle, id: 'two', distance: 155, lane: 6 }])
+  assert.equal(disposals, original.length)
+  const grown = [...view.object.children]
+  grown.forEach((batch, i) => {
+    assert.notEqual(batch, original[i])
+    assert.equal(batch.count, 2)
+    assert.equal(batch.geometry, original[i].geometry)
+    assert.equal(batch.material, original[i].material)
+  })
+  view.update([obstacle])
+  assert.deepEqual(view.object.children, grown)
+  assert.ok(grown.every(batch => batch.count === 1 && batch.instanceMatrix.count === 2))
   view.dispose()
 })
 
