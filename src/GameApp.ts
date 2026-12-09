@@ -64,8 +64,8 @@ export class GameApp {
   private readonly ui: GameUI
   private readonly scene = new Scene()
   private readonly lighting: CourseLighting
-  private readonly followLight = new PointLight(0xffffff, 100, 40, 2)
-  private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 2)
+  private readonly followLight = new PointLight(0xffffff, 10, 40, 2)
+  private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 3)
   private readonly camera: PerspectiveCamera
   private readonly postProcessing: GamePostProcessing
   private readonly renderer = new WebGPURenderer({ antialias: true })

@@ -31,11 +31,12 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 | 場所 | 主な値 |
 | --- | --- |
-| `src/main.ts`の`settings.bloom` | ブルームの強さ0.3・広がり0.2・閾値0.8 |
+| `src/main.ts`の`settings.lighting` | 天井PointLightの基準の強さ10・間隔40・到達距離40・減衰2 |
+| `src/main.ts`の`settings.bloom` | ブルームの強さ0.9・広がり0.2・閾値1.0 |
 | `src/main.ts`の`settings` | コース形状・断面半径、開始距離、通常速度の基準時間、加速係数、ゴール後の減速基準時間、レーン移動時間、自機・障害物の寸法、障害物配置とペナルティ、カメラ、天井照明の間隔・強さ・到達距離・減衰 |
 | `src/Player.ts` | 接触後のダメージエフェクト0.5秒、設定省略時の走行・ペナルティの既定値 |
 | `src/GameSession.ts` | カウントダウン合計3秒 |
-| `src/GameApp.ts` | 中心追従PointLightとHemisphereLightの値、背景色、描画時のピクセル比の上限 |
+| `src/GameApp.ts` | 中心追従PointLightの強さ10・HemisphereLightの強さ3、背景色、描画時のピクセル比の上限 |
 | `src/CourseView.ts` | コース表面とレーン線の材質・色、メッシュの分割数 |
 | `src/CourseLighting.ts` | 天井器具の半径・分割数・発光材質、天井面への配置とPointLightの下方オフセット |
 | `src/StartFinishView.ts` | チェッカー帯の奥行き・浮き量・分割数・材質・マス数の計算 |
@@ -104,7 +105,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 ### ブルームの描画パイプライン
 
-`GamePostProcessing`が`pass(scene, camera)`、`bloom(sceneColor, strength, radius, threshold)`、`RenderPipeline`を所有する。シーンのHDRカラーへブルームを加算して`pipeline.outputNode`に設定し、出力の色変換はRenderPipelineの既定処理を使う。`src/main.ts`に`settings.bloom = { strength: 0.3, radius: 0.2, threshold: 0.8 }`を置く。機雷の点滅ノード・倍率・色は変更しない。MRTによる選択的な抽出は行わず、3D画面全体の輝度から抽出する。
+`GamePostProcessing`が`pass(scene, camera)`、`bloom(sceneColor, strength, radius, threshold)`、`RenderPipeline`を所有する。シーンのHDRカラーへブルームを加算して`pipeline.outputNode`に設定し、出力の色変換はRenderPipelineの既定処理を使う。`src/main.ts`に`settings.bloom = { strength: 0.9, radius: 0.2, threshold: 1.0 }`を置く。機雷の点滅ノード・倍率・色は変更しない。MRTによる選択的な抽出は行わず、3D画面全体の輝度から抽出する。
 
 GameAppの`setAnimationLoop()`内で`postProcessing.render()`を呼ぶ。サイズとピクセル比は従来どおりレンダラーへ設定し、シーンパスとブルームのターゲットは各ノードが描画時に追従する。DOM UIはこのパイプラインへ含めない。WebGPURenderer内部のWebGL 2フォールバックでも同じ構成を使い、別の描画系への分岐は設けない。終了時はループを止めた後、RenderPipelineの出力マテリアル、ブルームの内部ターゲットと材質、シーンパスのターゲットをそれぞれ解放してからレンダラーを解放する。disposeは複数回呼んでも一度だけ解放する。
 
@@ -120,7 +121,7 @@ CPU上の自動テストでシーン・カメラ・設定の接続、描画の�
 
 ### 推進器の発光強度
 
-`PlayerView.load()`で`11 Cyan | thrust core`のMeshStandardMaterialを特定し、元のemissiveIntensityをMapへ一度だけ保存して通常時は2倍にする。共有材質を複数のメッシュが使用していても重ねて倍率を掛けない。更新時は既存の`hitFlashSecondsLeft > 0`の間だけ元の強度、それ以外は元の2倍を設定する。独立した演出タイマーや減速・回復状態の判定を追加しない。発光色・他の材質・ブルーム設定は変更しない。終了時にはリソース解放とともにMapもクリアする。GLB自体は変更せず、実行時に倍率を適用する。
+`PlayerView.load()`で`11 Cyan | thrust core`のMeshStandardMaterialを特定し、元のemissiveIntensityをMapへ一度だけ保存して通常時は5倍にする。共有材質を複数のメッシュが使用していても重ねて倍率を掛けない。更新時は既存の`hitFlashSecondsLeft > 0`の間だけ元の強度、それ以外は元の5倍を設定する。独立した演出タイマーや減速・回復状態の判定を追加しない。発光色・他の材質・ブルーム設定は変更しない。終了時にはリソース解放とともにMapもクリアする。GLB自体は変更せず、実行時に倍率を適用する。
 
 実GLBを使う自動テストで通常時の5倍、ダメージ演出中の元の強度、終了・再接触時の切り替え、他の材質と発光色の維持を確認する。GameAppのテストでは接触・ポーズ・演出終了を確認する。ブラウザーでの見た目は未確認。
 
@@ -144,7 +145,7 @@ TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りか
 
 ### 断面中心の追従照明（実装済み）
 
-`GameApp`が白色`0xffffff`、強さ100、到達距離40、減衰2の`followLight`（PointLight）を1灯所有する。Sceneへ追加し、`updateView()`で`course.sample(startDistance + session.viewDistance)`の断面中心へ配置する。レーン角度やカメラのオフセットは使わない。ゴール後の減速にも追従し、停止・一時停止では位置を維持、タイトル復帰時は開始位置へ戻す。強さは天井照明のフェードに連動させず一定とし、PointLightは天井側の4灯と合わせて5灯となる。`GameApp`の終了時に解放する。自動テストでレーン移動、一時停止、ゴール後、タイトル復帰時の中心追従を確認する。
+`GameApp`が白色`0xffffff`、強さ10、到達距離40、減衰2の`followLight`（PointLight）を1灯所有する。Sceneへ追加し、`updateView()`で`course.sample(startDistance + session.viewDistance)`の断面中心へ配置する。レーン角度やカメラのオフセットは使わない。ゴール後の減速にも追従し、停止・一時停止では位置を維持、タイトル復帰時は開始位置へ戻す。強さは天井照明のフェードに連動させず一定とし、PointLightは天井側の4灯と合わせて5灯となる。`GameApp`の終了時に解放する。自動テストでレーン移動、一時停止、ゴール後、タイトル復帰時の中心追従を確認する。
 
 ### コース固定照明（実装済み）
 
@@ -153,9 +154,9 @@ TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りか
 - 表示用の進行位置`startDistance + session.viewDistance`から、中心線上で直近の後方1灯と前方3灯を選ぶ。始点・終点は循環する並びとして扱う。PointLightは4個を使い回し、対象外の器具について照明計算を行わない。器具と同じ進行位置になった時点で後方側に含める。
 - 照明間の進行率`p = (周回内の進行位置 - 後方器具の距離) / 実間隔`を0〜1に制限し、後方から順に強さを`基準値 × [1 - p, 1, 1, p]`とする。照明間隔全体で線形にフェードし、時間ベースの更新や追加のPointLightは使わない。通過時には対象を切り替え、0％になった後方の分を0％の新しい最前方へ割り当てる。位置は器具の下に固定し、距離減衰はPointLightの通常の設定で扱う。
 - ゴール後は表示用の進行位置に追従し、停止・一時停止時は対象と強さを維持する。タイトル復帰時は開始位置で対象と強さを更新する。
-- HemisphereLightは維持する。シャドウ・環境マップは追加しない。調整用仮値は白色`0xffffff`、基準の強さ100、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。PointLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
+- HemisphereLightは維持する。シャドウ・環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ3。天井PointLightの調整用仮値は白色`0xffffff`、基準の強さ10、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。PointLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
 
-`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のPointLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。`src/main.ts`の`settings.lighting`から配置間隔・強さ・到達距離・減衰を調整できる。
+`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のPointLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。`src/main.ts`の`settings.lighting`から配置間隔・強さ・到達距離・減衰を調整できる。現在の実ゲームの強さは10で、CourseLightingの設定省略時の既定値100とは区別する。
 
 自動テストで球形状と天井面への中心配置、等間隔配置、切り替え前の位置維持、進行率に応じた強さと停止時の維持、通過時と周回の継ぎ目での光源ごとの強さの連続性、ゴール後・一時停止・タイトル復帰の追従、リソース解放を確認する。ブラウザーでの見た目・実機での負荷は未確認。
 
