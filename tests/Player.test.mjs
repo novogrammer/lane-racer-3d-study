@@ -75,3 +75,24 @@ test('the same driving equation approaches normal speed from either side without
     assert.ok(Math.abs(player.speed - 10) < Math.abs(initialSpeed - 10) || initialSpeed === 10)
   }
 })
+
+test('boost adds the same speed increment without resetting contact timers or resistance', () => {
+  for (const initialSpeed of [0, 5, 10, 15]) {
+    const player = new Player({ speed: 10, initialSpeed })
+    player.hit()
+    player.boost()
+    assert.equal(player.speed, initialSpeed + 5)
+    assert.equal(player.hitFlashSecondsLeft, 0.5)
+    assert.equal(player.resistanceSecondsLeft, 0.25)
+    player.boost()
+    assert.equal(player.speed, initialSpeed + 10)
+    player.advanceDriving(1 / 120)
+    assert.ok(player.speed < initialSpeed + 10)
+  }
+  const tuned = new Player({ speed: 10, boostSpeedRatio: 0.25 })
+  tuned.boost()
+  assert.equal(tuned.speed, 2.5)
+  for (const boostSpeedRatio of [0, -1, NaN, Infinity]) {
+    assert.throws(() => new Player({ speed: 10, boostSpeedRatio }))
+  }
+})

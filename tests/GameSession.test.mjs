@@ -437,3 +437,72 @@ test('lane input is gated by play state, freezes on interruption and resets on t
   assert.equal(session.lane, 3)
   assert.equal(session.laneAngle, 0)
 })
+
+test('boost clearance excludes only the gate lane and keeps remaining lane draws uniform', () => {
+  const course = createCircleCourse(800)
+  const startDistance = 40
+  const boostGates = [[60, 3], [355, 2], [607, 4]].map(([distance, lane], i) =>
+    ({ id: `boost-${i}`, distance: startDistance + distance, lane, length: 2 }))
+  const obstacles = [82, 364, 619].map((distance, i) => ({ id: `mine-${i}`, distance: startDistance + distance, lane: 3, length: 2 }))
+  const counts = obstacles.map(() => Array(7).fill(0))
+  for (let i = 0; i < 42; i++) {
+    let draws = 0
+    const session = new GameSession({ course, speed: 10, startDistance, boostGates, obstacles,
+      randomizeObstacleLanes: true }, () => { draws++; return (i + 0.5) / 42 })
+    session.setReady()
+    session.begin()
+    assert.equal(draws, 3)
+    session.obstacles.forEach((obstacle, j) => {
+      assert.equal(obstacle.distance, obstacles[j].distance)
+      counts[j][obstacle.lane]++
+    })
+    const selected = session.obstacles
+    session.advance(3.1)
+    session.pause()
+    session.advance(100)
+    session.resume()
+    assert.equal(session.obstacles, selected)
+    assert.equal(draws, 3)
+  }
+  assert.deepEqual(counts[0], Array(7).fill(6))
+  assert.deepEqual(counts[1], [7, 7, 0, 7, 7, 7, 7])
+  assert.deepEqual(counts[2], [7, 7, 7, 7, 0, 7, 7])
+})
+
+test('boost clearance includes both ends and works across the course-definition seam', () => {
+  const course = createCircleCourse(800)
+  const startDistance = 790
+  const session = new GameSession({ course, speed: 10, startDistance,
+    boostGates: [{ id: 'boost', distance: startDistance + 60, lane: 2, length: 2 }],
+    obstacles: [59.999, 60, 80, 80.001].map((distance, i) => ({ id: String(i), distance: startDistance + distance, lane: 3, length: 2 })),
+    randomizeObstacleLanes: true }, () => 2.5 / 7)
+  session.setReady()
+  session.begin()
+  assert.deepEqual(session.obstacles.map(obstacle => obstacle.lane), [2, 3, 3, 2])
+})
+
+test('boost activation waits for GO, pauses with play and resets on the next run', () => {
+  const session = new GameSession({ course: createCircleCourse(80), speed: 10, initialSpeed: 10,
+    boostGates: [{ id: 'boost', distance: 2, lane: 3, length: 0.1 }] })
+  session.setReady()
+  session.begin()
+  session.advance(2)
+  assert.equal(session.speed, 10)
+  assert.equal(session.distance, 0)
+  session.advance(1.2)
+  assert.ok(session.speed > 10)
+  assert.equal(session.hitCount, 0)
+  assert.equal(session.isHitFlashing, false)
+  const boostedSpeed = session.speed
+  session.pause()
+  session.advance(100)
+  assert.equal(session.speed, boostedSpeed)
+  session.resume()
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  session.returnToTitle()
+  assert.equal(session.speed, 10)
+  session.begin()
+  session.advance(3.2)
+  near(session.speed, boostedSpeed)
+})

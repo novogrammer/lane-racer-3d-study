@@ -86,6 +86,21 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
+test('passing a boost gate keeps the existing FOV cap and does not start the damage flash', () => {
+  const { app, session } = createView({ boostGates: [{ id: 'boost', distance: 1, lane: 3, length: 0.1 }] })
+  session.setReady()
+  startRunning(session)
+  session.advance(0.125)
+  assert.ok(session.speed > 10)
+  assert.equal(session.isHitFlashing, false)
+  assert.equal(session.hitCount, 0)
+  app.updateView()
+  assert.equal(app.camera.fov, 70)
+  app.obstacleView.dispose()
+  app.lighting.dispose()
+  app.followLight.dispose()
+})
+
 test('model steering follows the active hop, freezes at pause and resets on title return', async () => {
   const { app, session } = createView()
   app.playerView = await loadPlayerView()

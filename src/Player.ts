@@ -8,6 +8,7 @@ export interface PlayerConfig {
   readonly driveAcceleration?: number
   readonly laneMoveSeconds?: number
   readonly obstaclePenalty?: ObstaclePenalty
+  readonly boostSpeedRatio?: number
 }
 
 /** Player state survives the transition from racing to finish motion. */
@@ -15,6 +16,7 @@ export class Player {
   private readonly normalSpeed: number
   private readonly driveAcceleration: number
   private readonly obstaclePenalty: ObstaclePenalty
+  private readonly boostSpeedRatio: number
   private readonly lanes: LaneMovement
   private speedValue: number
   private obstacleResistance = 0
@@ -34,6 +36,10 @@ export class Player {
       throw new Error('Drive acceleration must be finite and positive.')
     }
     this.lanes = new LaneMovement(config.laneMoveSeconds ?? 0.2)
+    this.boostSpeedRatio = config.boostSpeedRatio ?? 0.5
+    if (!Number.isFinite(this.boostSpeedRatio) || this.boostSpeedRatio <= 0) {
+      throw new Error('Boost speed ratio must be finite and positive.')
+    }
     this.obstaclePenalty = { ...(config.obstaclePenalty ?? { resistance: 30, durationSeconds: 0.25 }) }
     if (!Number.isFinite(this.obstaclePenalty.resistance) || this.obstaclePenalty.resistance < 0
       || !Number.isFinite(this.obstaclePenalty.durationSeconds) || this.obstaclePenalty.durationSeconds <= 0) {
@@ -51,6 +57,8 @@ export class Player {
   get resistanceSecondsLeft(): number { return this.resistanceSecondsValue }
 
   moveLane(direction: LaneDirection): void { this.lanes.move(direction) }
+
+  boost(): void { this.speedValue += this.normalSpeed * this.boostSpeedRatio }
 
   /** Called only for a newly detected contact; Run owns contact deduplication. */
   hit(): void {

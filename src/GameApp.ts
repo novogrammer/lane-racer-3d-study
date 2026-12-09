@@ -21,6 +21,8 @@ import type { BloomSettings } from './GamePostProcessing.ts'
 import { GameUI } from './GameUI.ts'
 import { ObstacleView } from './ObstacleView.ts'
 import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
+import { BoostGateView } from './BoostGateView.ts'
+import type { BoostGateConfig } from './BoostGate.ts'
 
 export interface GameSettings {
   course: CourseConfig
@@ -36,6 +38,9 @@ export interface GameSettings {
   obstacles: readonly ObstacleConfig[]
   obstacleSize: number
   obstaclePenalty: ObstaclePenalty
+  boostGates: readonly BoostGateConfig[]
+  boostGateSize: number
+  boostSpeedRatio: number
   camera: {
     minVerticalFov: number
     maxVerticalFov: number
@@ -54,6 +59,7 @@ export class GameApp {
   private readonly startFinishView: StartFinishView
   private readonly playerView: PlayerView
   private readonly obstacleView: ObstacleView
+  private readonly boostGateView: BoostGateView
   private readonly session: GameSession
   private readonly audio = new GameAudio({
     count: new URL('./assets/audio/count.mp3', import.meta.url).href,
@@ -92,6 +98,8 @@ export class GameApp {
       obstacles: settings.obstacles,
       randomizeObstacleLanes: true,
       obstaclePenalty: settings.obstaclePenalty,
+      boostGates: settings.boostGates,
+      boostSpeedRatio: settings.boostSpeedRatio,
     }, Math.random, {
       onStart: () => this.audio.startCountdown(),
       onHit: () => this.audio.playHit(),
@@ -105,10 +113,11 @@ export class GameApp {
     this.startFinishView = new StartFinishView(this.course, settings.startDistance)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
+    this.boostGateView = new BoostGateView(this.course, settings.boostGates, settings.boostGateSize)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.camera.add(this.audio.listener)
     this.scene.background = new Color(0x17252c)
-    this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object)
+    this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object, this.boostGateView.object)
     this.postProcessing = new GamePostProcessing(this.renderer, this.scene, this.camera, settings.bloom)
     this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
@@ -200,6 +209,7 @@ export class GameApp {
     this.startFinishView.dispose()
     this.playerView.dispose()
     this.obstacleView.dispose()
+    this.boostGateView.dispose()
     this.lighting.dispose()
     this.followLight.dispose()
     this.ambientLight.dispose()

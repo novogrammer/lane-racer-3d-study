@@ -81,9 +81,17 @@ export class GameSession {
   begin(): boolean {
     if (this.phaseValue !== 'title' || !this.canPlay) return false
     if (this.runConfig.randomizeObstacleLanes) {
-      this.obstaclesValue = (this.runConfig.obstacles ?? []).map(obstacle => ({
-        ...obstacle, lane: Math.floor(this.random() * LANE_ANGLES.length),
-      }))
+      const length = this.runConfig.course.length
+      const travelDistance = (distance: number) => ((distance - (this.runConfig.startDistance ?? 0)) % length + length) % length
+      this.obstaclesValue = (this.runConfig.obstacles ?? []).map(obstacle => {
+        const candidates = LANE_ANGLES.map((_, lane) => lane).filter(lane =>
+          !(this.runConfig.boostGates ?? []).some(gate => {
+            const ahead = travelDistance(obstacle.distance) - travelDistance(gate.distance)
+            return gate.lane === lane && ahead >= 0 && ahead <= 20
+          }))
+        if (candidates.length === 0) throw new Error('Boost gates leave no available obstacle lane.')
+        return { ...obstacle, lane: candidates[Math.floor(this.random() * candidates.length)]! }
+      })
     }
     this.run = new Run({ ...this.runConfig, obstacles: this.obstaclesValue })
     this.countdownSeconds = 3

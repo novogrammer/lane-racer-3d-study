@@ -610,3 +610,91 @@ test('run keeps updating Player after stopping and after the flash expires', () 
   run.advance(1 / 240)
   assert.equal(updates, 91)
 })
+
+test('boost gates detect high-speed sweeps in their lane and add an impulse once per run', () => {
+  for (const lane of [3, 4]) {
+    const run = steadyRun({ course, speed: 240, boostGates: [{ id: 'thin', distance: 1, lane, length: 0.01 }] })
+    run.advance(Run.stepSeconds)
+    assert.equal(run.boostCount, lane === 3 ? 1 : 0)
+    near(run.speed, lane === 3 ? 360 : 240)
+    assert.equal(run.hitCount, 0)
+    assert.equal(run.hitFlashSecondsLeft, 0)
+  }
+  const run = steadyRun({ course, speed: 10, boostGates: [{ id: 'long', distance: 10, lane: 3, length: 20 }] })
+  run.advance(Run.stepSeconds)
+  assert.equal(run.speed, 15)
+  run.advance(0.2)
+  assert.equal(run.boostCount, 1)
+  assert.ok(run.speed > 10 && run.speed < 15)
+})
+
+test('boost gates use swept membership and allow sideways entry at the lane midpoint', () => {
+  for (const [distance, lane, boosts] of [[1.01, 4, 0], [1.04, 3, 0], [1.04, 4, 1], [1.01, 3, 1]]) {
+    const run = steadyRun({ course: createRectangleCourse(), speed: 10, laneMoveSeconds: 0.205,
+      boostGates: [{ id: 'midpoint', distance, lane, length: 0.001 }] })
+    run.moveLane(1)
+    run.advance(13 * Run.stepSeconds)
+    assert.equal(run.boostCount, boosts, `distance=${distance}, lane=${lane}`)
+  }
+  const run = steadyRun({ course, speed: 120, laneMoveSeconds: 1 / 60,
+    boostGates: [{ id: 'side', distance: 1.5, lane: 4, length: 1 }] })
+  run.moveLane(1)
+  run.advance(Run.stepSeconds)
+  assert.equal(run.lane, 4)
+  assert.equal(run.boostCount, 1)
+})
+
+test('boost ranges wrap with the course and use centerline lengths in either curve direction', () => {
+  for (const startDistance of [course.length - 1, 1, -1]) {
+    const run = steadyRun({ course, startDistance, speed: 10,
+      boostGates: [{ id: 'seam', distance: 0, lane: 3, length: 4 }] })
+    run.advance(0.5)
+    assert.equal(run.boostCount, 1)
+  }
+  for (const direction of ['left', 'right']) {
+    for (const lane of [2, 4]) {
+      const run = steadyRun({ course: createRectangleCourse(direction), startDistance: 90, speed: 10,
+        boostGates: [{ id: 'curve', distance: 93, lane, length: 0.5 }] })
+      run.moveLane(lane === 2 ? -1 : 1)
+      while (run.boostCount === 0 && run.distance < 4) run.advance(Run.stepSeconds)
+      assert.equal(run.boostCount, 1)
+      assert.ok(run.distance >= 2.75 && run.distance < 2.75 + 0.12)
+    }
+  }
+})
+
+test('boosts are frame independent, pause with the run and cannot activate after finishing', () => {
+  const config = { course, speed: 16,
+    boostGates: [0.1, 0.4, 10].map((distance, i) => ({ id: String(i), distance, lane: 3, length: 0.01 })) }
+  const whole = steadyRun(config)
+  const split = steadyRun(config)
+  whole.advance(3)
+  for (let i = 0; i < 432; i++) split.advance(1 / 144)
+  assert.equal(whole.boostCount, 3)
+  near(whole.speed, split.speed)
+  near(whole.distance, split.distance)
+  whole.pause()
+  const speed = whole.speed
+  const distance = whole.distance
+  whole.advance(100)
+  assert.equal(whole.speed, speed)
+  assert.equal(whole.distance, distance)
+  const missed = steadyRun({ course: createCircleCourse(80), speed: 10,
+    boostGates: [{ id: 'missed', distance: 2, lane: 3, length: 0.1 }] })
+  missed.moveLane(1)
+  missed.advance(0.5)
+  missed.moveLane(-1)
+  missed.advance(8)
+  assert.equal(missed.phase, 'finishing')
+  assert.equal(missed.boostCount, 0)
+  missed.advance(10)
+  assert.equal(missed.boostCount, 0)
+})
+
+test('boost gate definitions require valid unique IDs, finite distances, lanes and lengths', () => {
+  const valid = { id: 'one', distance: 10, lane: 3, length: 2 }
+  for (const invalid of [{ id: '' }, { distance: NaN }, { lane: 7 }, { lane: -1 }, { lane: 0.5 }, { length: 0 }, { length: course.length }]) {
+    assert.throws(() => steadyRun({ course, speed: 10, boostGates: [{ ...valid, ...invalid }] }))
+  }
+  assert.throws(() => steadyRun({ course, speed: 10, boostGates: [valid, valid] }))
+})

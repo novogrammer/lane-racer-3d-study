@@ -4,12 +4,21 @@ import type { LaneDirection } from './LaneMovement.ts'
 import type { Course } from './Course.ts'
 import { LANE_ANGLES } from './Course.ts'
 import type { ObstacleConfig } from './Obstacle.ts'
+import type { BoostGateConfig } from './BoostGate.ts'
 
 export interface RunConfig extends PlayerConfig {
   readonly course: Course
   readonly startDistance?: number
   readonly finishStopSeconds?: number
   readonly obstacles?: readonly ObstacleConfig[]
+  readonly boostGates?: readonly BoostGateConfig[]
+}
+
+interface LaneInterval {
+  id: string
+  lane: number
+  from: number
+  to: number
 }
 
 export type RunPhase = 'racing' | 'finishing'
@@ -17,8 +26,10 @@ export type RunPhase = 'racing' | 'finishing'
 export class Run {
   static readonly stepSeconds = 1 / 120
   readonly player: Player
-  private readonly obstacles: { id: string; lane: number; from: number; to: number }[] = []
+  private readonly obstacles: readonly LaneInterval[]
+  private readonly boostGates: readonly LaneInterval[]
   private readonly hitIds = new Set<string>()
+  private readonly boostedIds = new Set<string>()
   private readonly courseLength: number
   private readonly course: Course
   private readonly startDistance: number
@@ -39,12 +50,18 @@ export class Run {
     this.courseLength = course.length
     this.startDistance = config.startDistance ?? 0
     if (!Number.isFinite(this.startDistance)) throw new Error('Start distance must be finite.')
+    this.obstacles = this.createIntervals(config.obstacles ?? [], 'Obstacle')
+    this.boostGates = this.createIntervals(config.boostGates ?? [], 'Boost gate')
+  }
+
+  private createIntervals(configs: readonly (ObstacleConfig | BoostGateConfig)[], label: string): LaneInterval[] {
+    const intervals: LaneInterval[] = []
     const ids = new Set<string>()
-    for (const obstacle of config.obstacles ?? []) {
+    for (const obstacle of configs) {
       if (!obstacle.id || ids.has(obstacle.id) || !Number.isFinite(obstacle.distance)
         || !Number.isInteger(obstacle.lane) || obstacle.lane < 0 || obstacle.lane >= LANE_ANGLES.length
         || !Number.isFinite(obstacle.length) || obstacle.length <= 0 || obstacle.length >= this.courseLength) {
-        throw new Error('Obstacle must have a unique ID, finite distance, valid lane and length.')
+        throw new Error(`${label} must have a unique ID, finite distance, valid lane and length.`)
       }
       ids.add(obstacle.id)
       const center = ((obstacle.distance - this.startDistance) % this.courseLength + this.courseLength) % this.courseLength
@@ -52,9 +69,10 @@ export class Run {
       for (const shift of [-this.courseLength, 0, this.courseLength]) {
         const from = center + shift - obstacle.length / 2
         const to = center + shift + obstacle.length / 2
-        if (to >= 0 && from <= this.courseLength) this.obstacles.push({ id: obstacle.id, lane: obstacle.lane, from, to })
+        if (to >= 0 && from <= this.courseLength) intervals.push({ id: obstacle.id, lane: obstacle.lane, from, to })
       }
     }
+    return intervals
   }
 
   get distance(): number {
@@ -71,6 +89,7 @@ export class Run {
 
   get speed(): number { return this.player.speed }
   get hitCount(): number { return this.hitIds.size }
+  get boostCount(): number { return this.boostedIds.size }
   get hitFlashSecondsLeft(): number { return this.player.hitFlashSecondsLeft }
   get resistanceSecondsLeft(): number { return this.player.resistanceSecondsLeft }
 
@@ -120,13 +139,13 @@ export class Run {
     let sweptDistance = this.distanceValue
     this.player.advanceDriving(seconds, (lane, duration, includesEnd) => {
       const nextDistance = sweptDistance + progressSpeed * duration
-      this.checkContacts(lane, sweptDistance, nextDistance, includesEnd)
+      this.checkTriggers(lane, sweptDistance, nextDistance, includesEnd)
       sweptDistance = nextDistance
     })
     this.elapsedValue += seconds
     this.distanceValue += progressSpeed * seconds
     // A hop ending exactly at its midpoint belongs to the destination lane.
-    this.checkContacts(this.player.lane, this.distanceValue, this.distanceValue, true)
+    this.checkTriggers(this.player.lane, this.distanceValue, this.distanceValue, true)
     if (finishes) {
       this.distanceValue = this.courseLength
       this.phaseValue = 'finishing'
@@ -142,16 +161,25 @@ export class Run {
     this.player.advanceAfterFinish(seconds, this.finishDeceleration)
   }
 
-  private checkContacts(lane: number, from: number, to: number, includesEnd: boolean): void {
+  private overlaps(interval: LaneInterval, lane: number, from: number, to: number, includesEnd: boolean): boolean {
+    if (interval.lane !== lane) return false
+    const overlapFrom = Math.max(from, interval.from)
+    const overlapTo = Math.min(to, interval.to)
+    return overlapFrom <= overlapTo
+      && !(overlapFrom === overlapTo && overlapFrom === to && from < to && !includesEnd)
+  }
+
+  private checkTriggers(lane: number, from: number, to: number, includesEnd: boolean): void {
     for (const obstacle of this.obstacles) {
-      if (obstacle.lane !== lane || this.hitIds.has(obstacle.id)) continue
-      const overlapFrom = Math.max(from, obstacle.from)
-      const overlapTo = Math.min(to, obstacle.to)
-      if (overlapFrom > overlapTo
-        || (overlapFrom === overlapTo && overlapFrom === to && from < to && !includesEnd)) continue
+      if (this.hitIds.has(obstacle.id) || !this.overlaps(obstacle, lane, from, to, includesEnd)) continue
       this.hitIds.add(obstacle.id)
       // Contacts found in this sweep affect speed from the following fixed step.
       this.player.hit()
+    }
+    for (const gate of this.boostGates) {
+      if (this.boostedIds.has(gate.id) || !this.overlaps(gate, lane, from, to, includesEnd)) continue
+      this.boostedIds.add(gate.id)
+      this.player.boost()
     }
   }
 

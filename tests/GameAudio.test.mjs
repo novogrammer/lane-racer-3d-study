@@ -214,3 +214,14 @@ test('contacts crossed together in one update produce one hit sound even after r
   assert.equal(session.player.resistanceSecondsLeft, 0)
   assert.equal(context.sources.filter(source => source.buffer.clip === 3).length, 1)
 })
+
+test('a boost gate changes speed without playing the contact sound', async t => {
+  const { context, session } = await setup(t, {
+    boostGates: [{ id: 'boost', distance: 1, lane: 3, length: 0.1 }],
+  })
+  session.begin()
+  session.advance(3.2)
+  assert.ok(session.speed > 10)
+  assert.equal(session.hitCount, 0)
+  assert.equal(context.sources.filter(source => source.buffer.clip === 3).length, 0)
+})
