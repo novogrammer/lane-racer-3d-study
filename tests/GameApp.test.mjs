@@ -1,7 +1,7 @@
 import { createLightingSettings } from './fixtures/Lighting.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera } from 'three/webgpu'
+import { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { CourseLighting } from '../src/CourseLighting.ts'
 import { ObstacleView } from '../src/ObstacleView.ts'
 import { loadPlayerView } from './fixtures/PlayerModel.mjs'
@@ -23,7 +23,7 @@ function createView(config = {}) {
   Object.assign(app, {
     course, session,
     settings: { boostSpeedMultiplier: config.boostSpeedMultiplier ?? 2, startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
-      camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 } },
+      camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, positionOffsetY: 2, lookAhead: 6, targetOffsetY: -5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
     lighting: new CourseLighting(course, createLightingSettings()),
     playerView: { update() {} },
@@ -70,6 +70,21 @@ test('damage plane follows the hit timer and freezes during pause without changi
   assert.equal(cyan.emissiveIntensity, boostedIntensity)
   for (const [material, color] of colors) assert.equal(material.color.getHex(), color)
   app.playerView.dispose()
+  app.obstacleView.dispose()
+  app.lighting.dispose()
+})
+
+test('camera position and target Y offsets both use positive upward and negative downward', () => {
+  const { app } = createView()
+  const frame = app.course.sample(0)
+  for (const [positionOffsetY, targetOffsetY] of [[2, -5.5], [-1, 3], [0, 0]]) {
+    Object.assign(app.settings.camera, { positionOffsetY, targetOffsetY })
+    app.updateView()
+    assert.equal(app.camera.position.y, frame.y + positionOffsetY)
+    const target = new Vector3(frame.x + frame.tangentX * 6, frame.y + targetOffsetY, frame.z + frame.tangentZ * 6)
+    const direction = target.sub(app.camera.position).normalize()
+    assert.ok(app.camera.getWorldDirection(new Vector3()).distanceTo(direction) < 1e-9)
+  }
   app.obstacleView.dispose()
   app.lighting.dispose()
 })

@@ -46,9 +46,9 @@ export interface GameSettings {
     normalVerticalFov: number
     maxVerticalFov: number
     followDistance: number
-    height: number
+    positionOffsetY: number
     lookAhead: number
-    targetDepth: number
+    targetOffsetY: number
   }
 }
 
@@ -249,12 +249,12 @@ export class GameApp {
       this.session.player.laneTransition, this.session.player.boostSecondsLeft)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,
-      frame.y + cameraSettings.height,
+      frame.y + cameraSettings.positionOffsetY,
       frame.z - frame.tangentZ * cameraSettings.followDistance,
     )
     this.camera.lookAt(
       frame.x + frame.tangentX * cameraSettings.lookAhead,
-      frame.y - cameraSettings.targetDepth,
+      frame.y + cameraSettings.targetOffsetY,
       frame.z + frame.tangentZ * cameraSettings.lookAhead,
     )
   }

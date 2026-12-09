@@ -471,10 +471,12 @@ const verticalFov = ratio <= 1
 カメラは、自機と同じ進行位置の断面中心から、その地点の接線に沿って後退させる方式へ変更済み。注視点も同じ接線の前方に置き、自機とカメラの水平方向を揃える。前後のコース位置をサンプリングする方式は使わない。
 
 ```text
-cameraPosition = C(s) - followDistance × T(s) + cameraHeight × U
-lookTarget     = C(s) + lookAhead × T(s) - targetDepth × U
+cameraPosition = C(s) - followDistance × T(s) + positionOffsetY × U
+lookTarget     = C(s) + lookAhead × T(s) + targetOffsetY × U
 camera.up      = U
 ```
+
+現在の`settings.camera`は`followDistance: 13`・`positionOffsetY: 0`・`lookAhead: 6`・`targetOffsetY: 0`。Yオフセットはカメラ位置・注視点とも正で上、負で下に統一し、水平コースでは現在どちらもY=0となる。
 
 中心線が断面の中心を通るため、高さと注視点は断面半径・開口部に合わせて調整する。中心線の距離参照は閉路として折り返す。接線に沿う後退位置はカーブで断面中心から外れるため、コースとの位置関係はブラウザー確認を依頼された際に検証する。ハーフパイプでは上方の開口を利用できるが、チューブ表示でも同じ設定を使うため、天井・壁とカメラの位置関係は確認対象とする。
 
