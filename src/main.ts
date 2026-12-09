@@ -7,7 +7,12 @@ const startDistance = 40
 const pipeRadius = 7
 const settings: GameSettings = {
   courseShape: 'tube',
-  lighting: { spacing: 40, intensity: 30, distance: 40, decay: 2 },
+  lighting: {
+    spacing: 40, color: 0xffffff, intensity: 30, distance: 40, decay: 2,
+    hemisphere: { skyColor: 0xffffff, groundColor: 0x4b6570, intensity: 1.5 },
+    shadow: { mapSize: 1024, near: 0.1, normalBias: 0.02 },
+    fixture: { color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1, lightOffset: 1 },
+  },
   bloom: { strength: 0.9, radius: 0.2, threshold: 1.0 },
   course: {
     pipeRadius,

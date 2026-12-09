@@ -1,4 +1,4 @@
-import { SphereGeometry, Group, InstancedMesh, Matrix4, MeshStandardMaterial, PointLight } from 'three/webgpu'
+import { SphereGeometry, Group, HemisphereLight, InstancedMesh, Matrix4, MeshStandardMaterial, PointLight } from 'three/webgpu'
 import type { Course } from './Course.ts'
 
 export interface CourseLightingSettings {
@@ -6,30 +6,37 @@ export interface CourseLightingSettings {
   intensity: number
   distance: number
   decay: number
+  color: number
+  hemisphere: { skyColor: number; groundColor: number; intensity: number }
+  shadow: { mapSize: number; near: number; normalBias: number }
+  fixture: { color: number; emissive: number; emissiveIntensity: number; lightOffset: number }
 }
 
 export class CourseLighting {
   readonly object = new Group()
   readonly fixtures: InstancedMesh<SphereGeometry, MeshStandardMaterial>
   readonly lights: readonly PointLight[]
+  readonly hemisphereLight: HemisphereLight
   readonly spacing: number
   private readonly course: Course
   private readonly intensity: number
+  private readonly lightOffset: number
   private readonly geometry = new SphereGeometry(0.5, 16, 12)
-  private readonly material = new MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xffffff,
-    emissiveIntensity: 1,
-    roughness: 1,
-    metalness: 0,
-    toneMapped: false,
-  })
+  private readonly material: MeshStandardMaterial
   private disposed = false
 
-  constructor(course: Course, settings: CourseLightingSettings = { spacing: 40, intensity: 100, distance: 40, decay: 2 }) {
+  constructor(course: Course, settings: CourseLightingSettings) {
     if (!Number.isFinite(settings.spacing) || settings.spacing <= 0) throw new Error('Light spacing must be finite and positive.')
     this.course = course
     this.intensity = settings.intensity
+    this.lightOffset = settings.fixture.lightOffset
+    this.material = new MeshStandardMaterial({
+      color: settings.fixture.color,
+      emissive: settings.fixture.emissive,
+      emissiveIntensity: settings.fixture.emissiveIntensity,
+      roughness: 1, metalness: 0, toneMapped: false,
+    })
+    this.hemisphereLight = new HemisphereLight(settings.hemisphere.skyColor, settings.hemisphere.groundColor, settings.hemisphere.intensity)
     // Spread the fixtures evenly around the entire loop, including its seam.
     const count = Math.max(4, Math.round(course.length / settings.spacing))
     this.spacing = course.length / count
@@ -43,15 +50,15 @@ export class CourseLighting {
     this.fixtures.instanceMatrix.needsUpdate = true
     this.fixtures.computeBoundingSphere()
     this.lights = Array.from({ length: 4 }, () => {
-      const light = new PointLight(0xffffff, settings.intensity, settings.distance, settings.decay)
+      const light = new PointLight(settings.color, settings.intensity, settings.distance, settings.decay)
       light.castShadow = true
-      light.shadow.mapSize.set(1024, 1024)
-      light.shadow.camera.near = 0.1
+      light.shadow.mapSize.set(settings.shadow.mapSize, settings.shadow.mapSize)
+      light.shadow.camera.near = settings.shadow.near
       light.shadow.camera.far = settings.distance
-      light.shadow.normalBias = 0.02
+      light.shadow.normalBias = settings.shadow.normalBias
       return light
     })
-    this.object.add(this.fixtures, ...this.lights)
+    this.object.add(this.hemisphereLight, this.fixtures, ...this.lights)
     this.update(0)
   }
 
@@ -65,7 +72,7 @@ export class CourseLighting {
     this.lights.forEach((light, index) => {
       const fixture = (rear + index) % this.fixtures.count
       const frame = this.course.sample(fixture * this.spacing)
-      light.position.set(frame.x, frame.y + this.course.config.pipeRadius - 1, frame.z)
+      light.position.set(frame.x, frame.y + this.course.config.pipeRadius - this.lightOffset, frame.z)
       // Only the outgoing rear and incoming far-front lights change strength.
       const weight = index === 0 ? 1 - progress : index === 3 ? progress : 1
       light.intensity = this.intensity * weight
@@ -80,6 +87,7 @@ export class CourseLighting {
     this.geometry.dispose()
     this.material.dispose()
     for (const light of this.lights) light.dispose()
+    this.hemisphereLight.dispose()
     this.object.clear()
   }
 }

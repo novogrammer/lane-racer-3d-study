@@ -1,6 +1,5 @@
 import {
   Color,
-  HemisphereLight,
   PerspectiveCamera,
   Scene,
   WebGPURenderer,
@@ -73,7 +72,6 @@ export class GameApp {
   private readonly ui: GameUI
   private readonly scene = new Scene()
   private readonly lighting: CourseLighting
-  private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 1.5)
   private readonly camera: PerspectiveCamera
   private readonly postProcessing: GamePostProcessing
   private readonly renderer = new WebGPURenderer({ antialias: true })
@@ -122,7 +120,7 @@ export class GameApp {
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.camera.add(this.audio.listener)
     this.scene.background = new Color(0x17252c)
-    this.scene.add(this.ambientLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object, this.boostGateView.object)
+    this.scene.add(this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object, this.boostGateView.object)
     this.postProcessing = new GamePostProcessing(this.renderer, this.scene, this.camera, settings.bloom)
     this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
@@ -216,7 +214,6 @@ export class GameApp {
     this.obstacleView.dispose()
     this.boostGateView.dispose()
     this.lighting.dispose()
-    this.ambientLight.dispose()
     this.scene.clear()
     this.renderer.domElement.remove()
     if (this.rendererReady) await this.renderer.dispose()

@@ -1,3 +1,4 @@
+import { createLightingSettings } from './fixtures/Lighting.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix4, Vector3 } from 'three/webgpu'
@@ -6,9 +7,46 @@ import { createRectangleCourse } from './fixtures/Courses.mjs'
 
 const positions = lighting => lighting.lights.map(light => light.position.toArray())
 
+test('custom lighting settings reach every pooled light and survive reassignment', () => {
+  const course = createRectangleCourse()
+  const settings = {
+    spacing: 28, color: 0xffbb88, intensity: 75, distance: 56, decay: 1.8,
+    hemisphere: { skyColor: 0x99bbff, groundColor: 0x334455, intensity: 0.7 },
+    shadow: { mapSize: 512, near: 0.25, normalBias: 0.04 },
+    fixture: { color: 0xbbccdd, emissive: 0xffccaa, emissiveIntensity: 2.3, lightOffset: 1.75 },
+  }
+  const lighting = new CourseLighting(course, settings)
+  assert.equal(lighting.fixtures.count, Math.round(course.length / settings.spacing))
+  assert.equal(lighting.hemisphereLight.parent, lighting.object)
+  assert.equal(lighting.hemisphereLight.color.getHex(), settings.hemisphere.skyColor)
+  assert.equal(lighting.hemisphereLight.groundColor.getHex(), settings.hemisphere.groundColor)
+  assert.equal(lighting.hemisphereLight.intensity, settings.hemisphere.intensity)
+  assert.equal(lighting.fixtures.material.color.getHex(), settings.fixture.color)
+  assert.equal(lighting.fixtures.material.emissive.getHex(), settings.fixture.emissive)
+  assert.equal(lighting.fixtures.material.emissiveIntensity, settings.fixture.emissiveIntensity)
+  for (const rear of [0, 3, lighting.fixtures.count - 1]) {
+    lighting.update((rear + 0.25) * lighting.spacing)
+    lighting.lights.forEach((light, index) => {
+      assert.equal(light.color.getHex(), settings.color)
+      assert.equal(light.distance, settings.distance)
+      assert.equal(light.decay, settings.decay)
+      assert.equal(light.shadow.mapSize.x, settings.shadow.mapSize)
+      assert.equal(light.shadow.mapSize.y, settings.shadow.mapSize)
+      assert.equal(light.shadow.camera.near, settings.shadow.near)
+      assert.equal(light.shadow.camera.far, settings.distance)
+      assert.equal(light.shadow.normalBias, settings.shadow.normalBias)
+      const frame = course.sample(((rear + index) % lighting.fixtures.count) * lighting.spacing)
+      assert.deepEqual(light.position.toArray(), [frame.x, frame.y + 7 - settings.fixture.lightOffset, frame.z])
+      const weight = [0.75, 1, 1, 0.25][index]
+      assert.ok(Math.abs(light.intensity - settings.intensity * weight) < 1e-9)
+    })
+  }
+  lighting.dispose()
+})
+
 test('emissive ceiling fixtures are spherical and span the loop evenly with centers on the ceiling', () => {
   const course = createRectangleCourse()
-  const lighting = new CourseLighting(course)
+  const lighting = new CourseLighting(course, createLightingSettings())
   assert.equal(lighting.fixtures.count, Math.round(course.length / 40))
   assert.equal(lighting.spacing * lighting.fixtures.count, course.length)
   assert.equal(lighting.fixtures.material.emissive.getHex(), 0xffffff)
@@ -28,7 +66,7 @@ test('emissive ceiling fixtures are spherical and span the loop evenly with cent
 
 test('four fixed lights reassign at a fixture, with one behind and three ahead', () => {
   const course = createRectangleCourse()
-  const lighting = new CourseLighting(course)
+  const lighting = new CourseLighting(course, createLightingSettings())
   const pool = [...lighting.lights]
   lighting.update(lighting.spacing * 2 + 0.1)
   const before = positions(lighting)
@@ -51,7 +89,7 @@ test('four fixed lights reassign at a fixture, with one behind and three ahead',
 
 test('rear and far-front strengths follow distance while the middle two stay at the configured intensity', () => {
   const course = createRectangleCourse()
-  const lighting = new CourseLighting(course, { spacing: 40, intensity: 240, distance: 40, decay: 2 })
+  const lighting = new CourseLighting(course, { ...createLightingSettings(), intensity: 240 })
   for (const progress of [0, 0.25, 0.5, 0.75]) {
     lighting.update(lighting.spacing * progress)
     const expected = [240 * (1 - progress), 240, 240, 240 * progress]
@@ -66,7 +104,7 @@ test('rear and far-front strengths follow distance while the middle two stay at 
 
 test('fixture contributions are continuous across a switch and the loop seam', () => {
   const course = createRectangleCourse()
-  const lighting = new CourseLighting(course)
+  const lighting = new CourseLighting(course, createLightingSettings())
   const snapshot = distance => {
     lighting.update(distance)
     return new Map(lighting.lights.map(light => [light.position.toArray().join(','), light.intensity]))
@@ -86,7 +124,7 @@ test('fixture contributions are continuous across a switch and the loop seam', (
 
 test('lighting wraps across the seam and supports progress beyond a lap', () => {
   const course = createRectangleCourse()
-  const lighting = new CourseLighting(course)
+  const lighting = new CourseLighting(course, createLightingSettings())
   lighting.update(course.length - 0.01)
   const last = positions(lighting)
   lighting.update(0)
@@ -100,8 +138,8 @@ test('lighting wraps across the seam and supports progress beyond a lap', () => 
 })
 
 test('lighting releases shared and instanced resources and all lights once', () => {
-  const lighting = new CourseLighting(createRectangleCourse())
-  const resources = [lighting.fixtures, lighting.fixtures.geometry, lighting.fixtures.material, ...lighting.lights]
+  const lighting = new CourseLighting(createRectangleCourse(), createLightingSettings())
+  const resources = [lighting.fixtures, lighting.fixtures.geometry, lighting.fixtures.material, ...lighting.lights, lighting.hemisphereLight]
   const counts = resources.map(() => 0)
   resources.forEach((resource, i) => resource.addEventListener('dispose', () => counts[i]++))
   lighting.dispose()

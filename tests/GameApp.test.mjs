@@ -1,3 +1,4 @@
+import { createLightingSettings } from './fixtures/Lighting.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera } from 'three/webgpu'
@@ -24,7 +25,7 @@ function createView(config = {}) {
     settings: { boostSpeedMultiplier: config.boostSpeedMultiplier ?? 2, startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
       camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
-    lighting: new CourseLighting(course),
+    lighting: new CourseLighting(course, createLightingSettings()),
     playerView: { update() {} },
     obstacleView: new ObstacleView(course, session.obstacles, 2),
   })
