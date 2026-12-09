@@ -53,7 +53,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 - `WebGPURenderer`を`three/webgpu`から利用する。
 - 更新と描画を`renderer.setAnimationLoop()`にまとめる。
 - WebGPU非対応環境では同レンダラーのWebGL 2バックエンドを利用する。別の`WebGLRenderer`へ手動で切り替える設計は不要。
-- カスタムシェーダーにはTSLを優先し、現在はチェッカー帯・障害物の発光・ブルームに使用する。
+- カスタムシェーダーにはTSLを優先し、現在は路面の継ぎ目・チェッカー帯・障害物の発光・ブルームに使用する。
 
 以上は[Three.js公式ガイド](https://threejs.org/manual/pages/webgpurenderer)に沿う。WebGPUの初期化は非同期で、同ガイドは`setAnimationLoop()`を推奨している。
 
@@ -86,7 +86,11 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 頂点の面の向きと法線はコース内側に合わせたまま、マテリアルは当面`DoubleSide`で両面を不透明に描画する。外側から壁が抜ける表示は意図しない。最終的な裏面の表現は後で検討する。閉路の末尾と先頭では同じ位置・向きの断面を使う。
 
-コース表面は`three/webgpu`の`MeshStandardMaterial`を使用する。`CourseView`が所有し、色`0x7398a5`・roughness 0.6・metalness 0を一様な調整用仮値とする。画像テクスチャやワールド座標の模様は追加せず、既存のレーン線は独立した`LineBasicMaterial`で描画する。ツヤや明るさの体感はブラウザー確認の依頼時に検証する。
+コース表面は`three/webgpu`の`MeshStandardNodeMaterial`を使用する。`CourseView`が所有し、基本色は青灰色`0x7398a5`・roughness 0.6・metalness 0を調整用仮値とする。画像テクスチャは使わず、既存のレーン線は独立した`LineBasicMaterial`で描画する。
+
+輪切り状のパネル継ぎ目をTSLで追加する。頂点UVは断面方向を0〜1、進行方向を`distance / course.length`とし、区間ごとにリセットせず周回全体へ連続させる。パネル数は`max(1, round(course.length / 8))`、実間隔は`course.length / panelCount`。`abs(fract(uv.y * panelCount + 0.5) - 0.5) * panelSpacing`で最寄りの継ぎ目までの中心線上の距離を求め、幅0.18の線を作る。色は`0x6b8d99`、roughnessは0.9へ補間する。`fwidth(uv.y) * course.length`で画面上の1ピクセル幅を求め、境界をsmoothstepでなじませ、サブピクセルの線は被覆率を弱めて遠方のちらつきを抑える。寸法・色・粗さの調整値はCourseView内に置く。
+
+追加メッシュ・画像・溝形状は作らず、既存のジオメトリへUVを加える。周回の両端はUVの0と1となり、整数のパネル数で模様を接続する。現コースは80区画で約8.03間隔。自動テストでは両断面形状のUV連続性と周回両端、断面内の同一進行座標、コース座標との一致、既存レーン線とリソース解放を確認する。ブラウザーでの見た目・ちらつき・速度感は未確認。
 
 ### 自機状態の所有（実装済み）
 

@@ -24,6 +24,7 @@ for (const shape of ['half-pipe', 'tube']) {
     const mesh = view.object.children[0]
     const positions = mesh.geometry.getAttribute('position')
     const normals = mesh.geometry.getAttribute('normal')
+    const uvs = mesh.geometry.getAttribute('uv')
     const indices = mesh.geometry.getIndex()
     const vertex = index => [positions.getX(index), positions.getY(index), positions.getZ(index)]
     const subtract = (a, b) => a.map((value, i) => value - b[i])
@@ -37,6 +38,21 @@ for (const shape of ['half-pipe', 'tube']) {
       assert.ok(dot > 0, 'triangle must face the inner surface')
     }
     const stride = shape === 'tube' ? 73 : 37
+    assert.equal(uvs.count, positions.count)
+    assert.equal(uvs.getY(0), 0)
+    assert.equal(uvs.getY(positions.count - 1), 1)
+    // The panel coordinate advances along the complete loop, across all curves and joins.
+    for (let i = 0; i < positions.count; i += stride) {
+      assert.equal(uvs.getX(i), 0)
+      assert.equal(uvs.getX(i + stride - 1), 1)
+      if (i > 0) assert.ok(uvs.getY(i) > uvs.getY(i - stride))
+      for (let j = 1; j < stride; j++) assert.equal(uvs.getY(i + j), uvs.getY(i))
+      const point = course.pointAt(uvs.getY(i) * course.length, -Math.PI / 2)
+      assert.ok(Math.hypot(positions.getX(i) - point.x, positions.getY(i) - point.y, positions.getZ(i) - point.z) < 1e-4)
+    }
+    assert.ok(mesh.material.isMeshStandardNodeMaterial)
+    assert.ok(mesh.material.colorNode)
+    assert.ok(mesh.material.roughnessNode)
     for (let j = 0; j < stride; j++) assert.deepEqual(vertex(j), vertex(positions.count - stride + j))
     if (shape === 'tube') {
       for (let i = 0; i < positions.count; i += stride) {

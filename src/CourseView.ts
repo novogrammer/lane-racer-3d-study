@@ -6,9 +6,10 @@ import {
   Line,
   LineBasicMaterial,
   Mesh,
-  MeshStandardMaterial,
+  MeshStandardNodeMaterial,
   Vector3,
 } from 'three/webgpu'
+import { color, float, fwidth, mix, smoothstep, uv } from 'three/tsl'
 import { LANE_ANGLES } from './Course.ts'
 import type { Course } from './Course.ts'
 
@@ -17,7 +18,7 @@ export type CourseShape = 'half-pipe' | 'tube'
 export class CourseView {
   readonly object = new Group()
   private readonly geometries: BufferGeometry[] = []
-  private readonly surfaceMaterial = new MeshStandardMaterial({
+  private readonly surfaceMaterial = new MeshStandardNodeMaterial({
     color: 0x7398a5,
     roughness: 0.6,
     metalness: 0,
@@ -27,6 +28,19 @@ export class CourseView {
   private disposed = false
 
   constructor(course: Course, shape: CourseShape = 'half-pipe') {
+    // Fit whole panels around the loop so the pattern joins continuously.
+    const panelCount = Math.max(1, Math.round(course.length / 8))
+    const panelSpacing = course.length / panelCount
+    const seamWidth = 0.18
+    const progress = uv().y
+    const seamDistance = progress.mul(panelCount).add(0.5).fract().sub(0.5).abs().mul(panelSpacing)
+    const pixelWidth = fwidth(progress).mul(course.length).max(0.0001)
+    // Soften subpixel seams and fade their coverage at a distance to reduce flicker.
+    const seam = smoothstep(float(seamWidth / 2), pixelWidth.add(seamWidth / 2), seamDistance)
+      .oneMinus().mul(float(seamWidth).div(pixelWidth).min(1))
+    this.surfaceMaterial.colorNode = mix(color(0x7398a5), color(0x6b8d99), seam)
+    this.surfaceMaterial.roughnessNode = mix(float(0.6), float(0.9), seam)
+
     // Include every section boundary, so straight/arc junctions have identical rings.
     const distances: number[] = []
     for (const section of course.sections) {
@@ -42,6 +56,7 @@ export class CourseView {
     const sweep = tube ? 2 * Math.PI : Math.PI
     const positions: number[] = []
     const normals: number[] = []
+    const uvs: number[] = []
     const indices: number[] = []
     for (const distance of distances) {
       const frame = course.sample(distance)
@@ -50,6 +65,7 @@ export class CourseView {
         const point = course.pointAt(distance, angle)
         positions.push(point.x, point.y, point.z)
         normals.push(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)
+        uvs.push(j / radialSegments, distance / course.length)
       }
     }
     const stride = radialSegments + 1
@@ -63,6 +79,7 @@ export class CourseView {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
     geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+    geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
     geometry.setIndex(indices)
     geometry.computeBoundingSphere()
     this.geometries.push(geometry)
