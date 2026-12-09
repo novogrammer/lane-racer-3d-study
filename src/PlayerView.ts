@@ -22,9 +22,10 @@ export class PlayerView {
     this.steering.name = 'player-steering'
     this.object.add(this.steering)
     this.hitFlash = new Mesh(new PlaneGeometry(size * 1.5, size * 1.5), new MeshBasicMaterial({
-      color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, toneMapped: false,
+      color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: DoubleSide, toneMapped: false,
     }))
     this.hitFlash.name = 'damage-flash'
+    this.hitFlash.renderOrder = 1
     this.hitFlash.visible = false
     this.object.add(this.hitFlash)
     this.resources.add(this.hitFlash.geometry)
