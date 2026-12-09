@@ -76,23 +76,66 @@ test('the same driving equation approaches normal speed from either side without
   }
 })
 
-test('boost adds the same speed increment without resetting contact timers or resistance', () => {
-  for (const initialSpeed of [0, 5, 10, 15]) {
-    const player = new Player({ speed: 10, initialSpeed })
-    player.hit()
-    player.boost()
-    assert.equal(player.speed, initialSpeed + 5)
-    assert.equal(player.hitFlashSecondsLeft, 0.5)
-    assert.equal(player.resistanceSecondsLeft, 0.25)
-    player.boost()
-    assert.equal(player.speed, initialSpeed + 10)
-    player.advanceDriving(1 / 120)
-    assert.ok(player.speed < initialSpeed + 10)
-  }
-  const tuned = new Player({ speed: 10, boostSpeedRatio: 0.25 })
+test('boost changes driving force for one second, then returns to normal driving', () => {
+  const player = new Player({ speed: 20, initialSpeed: 20, driveAcceleration: 24 })
+  player.boost()
+  assert.equal(player.speed, 20)
+  assert.equal(player.boostSecondsLeft, 1)
+  for (let i = 0; i < 120; i++) player.advanceDriving(1 / 120)
+  assert.equal(player.boostSecondsLeft, 0)
+  assert.ok(player.speed > 39 && player.speed < 40)
+  const peak = player.speed
+  player.advanceDriving(1 / 120)
+  assert.ok(player.speed < peak && player.speed > 20)
+})
+
+test('boost equilibrium is twice normal speed and resistance stays additive', () => {
+  const equilibrium = new Player({ speed: 10, initialSpeed: 20 })
+  equilibrium.boost()
+  equilibrium.advanceDriving(0.1)
+  near(equilibrium.speed, 20)
+  const player = new Player({ speed: 10, initialSpeed: 10,
+    obstaclePenalty: { resistance: 6, durationSeconds: 0.5 } })
+  player.hit()
+  player.boost()
+  assert.equal(player.speed, 10)
+  player.advanceDriving(1 / 120)
+  near(player.speed, 10 + (24 * 3 - 6) / 120)
+  near(player.hitFlashSecondsLeft, 0.5 - 1 / 120)
+  near(player.resistanceSecondsLeft, 0.5 - 1 / 120)
+})
+
+test('boost applies only its remaining duration, refreshes without stacking and ends after finishing', () => {
+  const partial = new Player({ speed: 10, initialSpeed: 10, boostDurationSeconds: 0.01 })
+  partial.boost()
+  partial.advanceDriving(0.02)
+  near(partial.speed, 10.72)
+  assert.equal(partial.boostSecondsLeft, 0)
+  const once = new Player({ speed: 10, initialSpeed: 10 })
+  const twice = new Player({ speed: 10, initialSpeed: 10 })
+  once.boost()
+  twice.boost()
+  twice.boost()
+  for (const player of [once, twice]) for (let step = 0; step < 30; step++) player.advanceDriving(1 / 120)
+  near(once.speed, twice.speed)
+  twice.boost()
+  assert.equal(twice.boostSecondsLeft, 1)
+  const speed = twice.speed
+  twice.advanceAfterFinish(1, 5)
+  near(twice.speed, Math.max(0, speed - 5))
+  assert.equal(twice.boostSecondsLeft, 0)
+})
+
+test('boost equilibrium speed and duration are configurable and must be valid', () => {
+  const tuned = new Player({ speed: 10, initialSpeed: 10, boostSpeedMultiplier: 2.5, boostDurationSeconds: 0.5 })
   tuned.boost()
-  assert.equal(tuned.speed, 2.5)
-  for (const boostSpeedRatio of [0, -1, NaN, Infinity]) {
-    assert.throws(() => new Player({ speed: 10, boostSpeedRatio }))
+  tuned.advanceDriving(1 / 120)
+  near(tuned.speed, 10 + 24 * 5.25 / 120)
+  near(tuned.boostSecondsLeft, 0.5 - 1 / 120)
+  for (const boostSpeedMultiplier of [0, 1, -1, NaN, Infinity]) {
+    assert.throws(() => new Player({ speed: 10, boostSpeedMultiplier }))
+  }
+  for (const boostDurationSeconds of [0, -1, NaN, Infinity]) {
+    assert.throws(() => new Player({ speed: 10, boostDurationSeconds }))
   }
 })

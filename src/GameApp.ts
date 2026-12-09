@@ -40,9 +40,11 @@ export interface GameSettings {
   obstaclePenalty: ObstaclePenalty
   boostGates: readonly BoostGateConfig[]
   boostGateSize: number
-  boostSpeedRatio: number
+  boostSpeedMultiplier: number
+  boostDurationSeconds: number
   camera: {
     minVerticalFov: number
+    normalVerticalFov: number
     maxVerticalFov: number
     followDistance: number
     height: number
@@ -99,7 +101,8 @@ export class GameApp {
       randomizeObstacleLanes: true,
       obstaclePenalty: settings.obstaclePenalty,
       boostGates: settings.boostGates,
-      boostSpeedRatio: settings.boostSpeedRatio,
+      boostSpeedMultiplier: settings.boostSpeedMultiplier,
+      boostDurationSeconds: settings.boostDurationSeconds,
     }, Math.random, {
       onStart: () => this.audio.startCountdown(),
       onHit: () => this.audio.playHit(),
@@ -229,9 +232,12 @@ export class GameApp {
 
   private updateView(): void {
     const { startDistance, playerSize, camera: cameraSettings } = this.settings
-    const ratio = Math.max(0, Math.min(1, this.session.speed / (this.course.length / this.settings.lapSeconds)))
-    const fov = cameraSettings.minVerticalFov
-      + (cameraSettings.maxVerticalFov - cameraSettings.minVerticalFov) * ratio
+    const ratio = Math.max(0, Math.min(this.settings.boostSpeedMultiplier,
+      this.session.speed / (this.course.length / this.settings.lapSeconds)))
+    const fov = ratio <= 1
+      ? cameraSettings.minVerticalFov + (cameraSettings.normalVerticalFov - cameraSettings.minVerticalFov) * ratio
+      : cameraSettings.normalVerticalFov + (cameraSettings.maxVerticalFov - cameraSettings.normalVerticalFov)
+        * (ratio - 1) / (this.settings.boostSpeedMultiplier - 1)
     if (this.camera.fov !== fov) {
       this.camera.fov = fov
       this.camera.updateProjectionMatrix()

@@ -611,21 +611,23 @@ test('run keeps updating Player after stopping and after the flash expires', () 
   assert.equal(updates, 91)
 })
 
-test('boost gates detect high-speed sweeps in their lane and add an impulse once per run', () => {
+test('boost gates detect high-speed sweeps in their lane and start acceleration once per run', () => {
   for (const lane of [3, 4]) {
     const run = steadyRun({ course, speed: 240, boostGates: [{ id: 'thin', distance: 1, lane, length: 0.01 }] })
     run.advance(Run.stepSeconds)
     assert.equal(run.boostCount, lane === 3 ? 1 : 0)
-    near(run.speed, lane === 3 ? 360 : 240)
+    near(run.speed, 240)
+    assert.equal(run.player.boostSecondsLeft, lane === 3 ? 1 : 0)
     assert.equal(run.hitCount, 0)
     assert.equal(run.hitFlashSecondsLeft, 0)
   }
   const run = steadyRun({ course, speed: 10, boostGates: [{ id: 'long', distance: 10, lane: 3, length: 20 }] })
   run.advance(Run.stepSeconds)
-  assert.equal(run.speed, 15)
+  assert.equal(run.speed, 10)
+  assert.equal(run.player.boostSecondsLeft, 1)
   run.advance(0.2)
   assert.equal(run.boostCount, 1)
-  assert.ok(run.speed > 10 && run.speed < 15)
+  assert.ok(run.speed > 10 && run.speed < 20)
 })
 
 test('boost gates use swept membership and allow sideways entry at the lane midpoint', () => {

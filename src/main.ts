@@ -59,8 +59,9 @@ const settings: GameSettings = {
     { id: 'boost-3', distance: startDistance + 607, lane: 4, length: 2 }, // 最後のカーブ出口付近・中央の右隣
   ],
   boostGateSize: 2,
-  boostSpeedRatio: 0.5,
-  camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 },
+  boostSpeedMultiplier: 2,
+  boostDurationSeconds: 1,
+  camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 },
 }
 
 const app = new GameApp(document.querySelector<HTMLDivElement>('#app')!, settings)

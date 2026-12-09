@@ -21,8 +21,8 @@ function createView(config = {}) {
   const app = Object.create(GameApp.prototype)
   Object.assign(app, {
     course, session,
-    settings: { startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
-      camera: { minVerticalFov: 60, maxVerticalFov: 70, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 } },
+    settings: { boostSpeedMultiplier: config.boostSpeedMultiplier ?? 2, startDistance: config.startDistance ?? 0, playerSize: 1.2, lapSeconds: course.length / 10,
+      camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
     lighting: new CourseLighting(course),
     followLight: new PointLight(0xffffff, 100, 40, 2),
@@ -77,7 +77,7 @@ test('damage plane follows the hit timer and freezes during pause without changi
 
 test('speed changes update the actual camera projection within the FOV limits', () => {
   const { app, session } = createView()
-  for (const [speed, expected] of [[0, 60], [5, 65], [10, 70], [-10, 60], [20, 70]]) {
+  for (const [speed, expected] of [[0, 60], [5, 65], [9.9, 69.9], [10, 70], [12.5, 72.5], [15, 75], [-10, 60], [20, 80], [25, 80]]) {
     Object.defineProperty(session, 'speed', { configurable: true, value: speed })
     app.updateView()
     assert.equal(app.camera.fov, expected)
@@ -86,7 +86,7 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
-test('passing a boost gate keeps the existing FOV cap and does not start the damage flash', () => {
+test('passing a boost gate widens FOV linearly with speed, freezes at pause and eases back after expiry', () => {
   const { app, session } = createView({ boostGates: [{ id: 'boost', distance: 1, lane: 3, length: 0.1 }] })
   session.setReady()
   startRunning(session)
@@ -95,7 +95,21 @@ test('passing a boost gate keeps the existing FOV cap and does not start the dam
   assert.equal(session.isHitFlashing, false)
   assert.equal(session.hitCount, 0)
   app.updateView()
-  assert.equal(app.camera.fov, 70)
+  assert.ok(app.camera.fov > 70 && app.camera.fov < 80)
+  assert.ok(Math.abs(app.camera.fov - (60 + session.speed)) < 1e-9)
+  const fov = app.camera.fov
+  session.pause()
+  session.advance(10)
+  app.updateView()
+  assert.equal(app.camera.fov, fov)
+  session.resume()
+  session.advance(0.9)
+  app.updateView()
+  const peak = app.camera.fov
+  assert.ok(peak > fov && peak <= 80)
+  session.advance(0.5)
+  app.updateView()
+  assert.ok(app.camera.fov < peak && app.camera.fov > 70)
   app.obstacleView.dispose()
   app.lighting.dispose()
   app.followLight.dispose()
