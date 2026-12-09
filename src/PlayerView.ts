@@ -51,6 +51,8 @@ export class PlayerView {
     scene.traverse(object => {
       const mesh = object as Mesh
       if (!mesh.isMesh) return
+      mesh.castShadow = true
+      mesh.receiveShadow = true
       this.resources.add(mesh.geometry)
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       for (const material of materials) {

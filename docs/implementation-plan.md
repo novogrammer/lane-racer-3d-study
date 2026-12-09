@@ -34,12 +34,12 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | 場所 | 主な値 |
 | --- | --- |
 | `src/main.ts`の`settings.boostGates`・`boostGateAppearance`・`boostSpeedMultiplier`・`boostDurationSeconds` | 固定3地点・レーン・判定長2、リング内径4.8・線径0.08・中心高さ1.98・発光強度2、釣り合い速度倍率2・持続1秒 |
-| `src/main.ts`の`settings.lighting` | 天井PointLightの基準の強さ10・間隔40・到達距離40・減衰2 |
+| `src/main.ts`の`settings.lighting` | 天井PointLightの基準の強さ30・間隔40・到達距離40・減衰2 |
 | `src/main.ts`の`settings.bloom` | ブルームの強さ0.9・広がり0.2・閾値1.0 |
 | `src/main.ts`の`settings` | コース形状・断面半径、開始距離、通常速度の基準時間、加速係数、ゴール後の減速基準時間、レーン移動時間、自機・障害物の寸法、障害物配置とペナルティ、カメラ、天井照明の間隔・強さ・到達距離・減衰 |
 | `src/Player.ts` | 接触後のダメージエフェクト0.5秒、設定省略時の走行・ペナルティの既定値 |
 | `src/GameSession.ts` | カウントダウン合計3秒 |
-| `src/GameApp.ts` | 中心追従PointLightの強さ10・HemisphereLightの強さ3、背景色、描画時のピクセル比の上限 |
+| `src/GameApp.ts` | HemisphereLightの強さ1.5、背景色、描画時のピクセル比の上限 |
 | `src/CourseView.ts` | コース表面とレーン線の材質・色、メッシュの分割数 |
 | `src/CourseLighting.ts` | 天井器具の半径・分割数・発光材質、天井面への配置とPointLightの下方オフセット |
 | `src/StartFinishView.ts` | チェッカー帯の奥行き・浮き量・分割数・材質・マス数の計算 |
@@ -146,9 +146,13 @@ TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りか
 
 `GameApp.updateView()`から`ObstacleView.updateAnimation(session.elapsed)`を呼び、走行時間をuniformへ渡す。一時停止・別タブ・縦持ち中は走行時間が止まるため位相を維持できる。タイトル・カウントダウンは初期状態、ゴール後はゴール時の位相を維持、タイトル復帰時は初期状態へ戻る。自動テストでノードマテリアルと発光入力、各状態での走行時間の反映・停止・リセットを確認する。ブラウザーでの見た目は未確認。
 
-### 断面中心の追従照明（実装済み）
+### 影の描画（実装済み）
 
-`GameApp`が白色`0xffffff`、強さ10、到達距離40、減衰2の`followLight`（PointLight）を1灯所有する。Sceneへ追加し、`updateView()`で`course.sample(startDistance + session.viewDistance)`の断面中心へ配置する。レーン角度やカメラのオフセットは使わない。ゴール後の減速にも追従し、停止・一時停止では位置を維持、タイトル復帰時は開始位置へ戻す。強さは天井照明のフェードに連動させず一定とし、PointLightは天井側の4灯と合わせて5灯となる。`GameApp`の終了時に解放する。自動テストでレーン移動、一時停止、ゴール後、タイトル復帰時の中心追従を確認する。
+`GameApp`で`renderer.shadowMap.enabled = true`とし、フィルターはWebGPURenderer既定のPCFShadowMapを使う。`CourseLighting.lights`の4灯すべてに`castShadow = true`を設定し、調整用仮値として`shadow.mapSize = (1024, 1024)`、影用カメラのnear 0.1・farはライト到達距離と同じ40、`normalBias = 0.02`を設定する。影は既定の自動更新を使い、追加の更新タイマーや独自の影用描画ループを設けない。影用リソースは既存の`CourseLighting.dispose()`内の各ライトの`dispose()`で解放する。
+
+`PlayerView`は読み込んだGLBの各メッシュに`castShadow = true`・`receiveShadow = true`を設定する。`ObstacleView`は描画に使う各InstancedMeshを`castShadow = true`・`receiveShadow = true`とし、レーン再抽選でもそのメッシュを維持する。`CourseView`の表面メッシュも`castShadow = true`・`receiveShadow = true`とし、カーブの壁による遮光と自身への影を反映する。`StartFinishView`は`receiveShadow = true`のみとする。それ以外のcastShadow・receiveShadowは既定のfalseとする。発光材質も含めて自機・障害物の立体形状を影へ反映し、衝突フラッシュは影に含めない。
+
+自動テストでは実GLBの各メッシュ・再利用後の障害物インスタンス・コース表面・チェッカー帯・フラッシュの影設定、コース沿いの4灯が再配置後も影を生成する設定で維持されることを確認する。影の実描画、WebGPU／WebGL 2での見え方・負荷はブラウザー未確認。
 
 ### コース固定照明（実装済み）
 
@@ -157,9 +161,9 @@ TSLで`floor(uv * vec2(columns, 2))`の2成分の合計を2で割った余りか
 - 表示用の進行位置`startDistance + session.viewDistance`から、中心線上で直近の後方1灯と前方3灯を選ぶ。始点・終点は循環する並びとして扱う。PointLightは4個を使い回し、対象外の器具について照明計算を行わない。器具と同じ進行位置になった時点で後方側に含める。
 - 照明間の進行率`p = (周回内の進行位置 - 後方器具の距離) / 実間隔`を0〜1に制限し、後方から順に強さを`基準値 × [1 - p, 1, 1, p]`とする。照明間隔全体で線形にフェードし、時間ベースの更新や追加のPointLightは使わない。通過時には対象を切り替え、0％になった後方の分を0％の新しい最前方へ割り当てる。位置は器具の下に固定し、距離減衰はPointLightの通常の設定で扱う。
 - ゴール後は表示用の進行位置に追従し、停止・一時停止時は対象と強さを維持する。タイトル復帰時は開始位置で対象と強さを更新する。
-- HemisphereLightは維持する。シャドウ・環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ3。天井PointLightの調整用仮値は白色`0xffffff`、基準の強さ10、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。PointLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
+- HemisphereLightは維持する。影は上記の設定で生成し、環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ1.5。天井PointLightの調整用仮値は白色`0xffffff`、基準の強さ30、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。PointLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
 
-`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のPointLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。`src/main.ts`の`settings.lighting`から配置間隔・強さ・到達距離・減衰を調整できる。現在の実ゲームの強さは10で、CourseLightingの設定省略時の既定値100とは区別する。
+`CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のPointLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。`src/main.ts`の`settings.lighting`から配置間隔・強さ・到達距離・減衰を調整できる。現在の実ゲームの強さは30で、CourseLightingの設定省略時の既定値100とは区別する。
 
 自動テストで球形状と天井面への中心配置、等間隔配置、切り替え前の位置維持、進行率に応じた強さと停止時の維持、通過時と周回の継ぎ目での光源ごとの強さの連続性、ゴール後・一時停止・タイトル復帰の追従、リソース解放を確認する。ブラウザーでの見た目・実機での負荷は未確認。
 

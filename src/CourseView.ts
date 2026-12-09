@@ -83,7 +83,10 @@ export class CourseView {
     geometry.setIndex(indices)
     geometry.computeBoundingSphere()
     this.geometries.push(geometry)
-    this.object.add(new Mesh(geometry, this.surfaceMaterial))
+    const surface = new Mesh(geometry, this.surfaceMaterial)
+    surface.castShadow = true
+    surface.receiveShadow = true
+    this.object.add(surface)
 
     for (const angle of LANE_ANGLES) {
       const points = distances.map(distance => {

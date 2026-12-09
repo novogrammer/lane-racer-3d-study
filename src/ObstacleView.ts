@@ -87,6 +87,8 @@ export class ObstacleView {
       for (const part of parts) {
         const batch = new InstancedMesh(part.geometry, part.material, obstacles.length)
         batch.name = part.name
+        batch.castShadow = true
+        batch.receiveShadow = true
         this.batches.push(batch)
         this.object.add(batch)
       }

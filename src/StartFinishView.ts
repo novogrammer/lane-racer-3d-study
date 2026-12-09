@@ -51,6 +51,7 @@ export class StartFinishView {
     material.colorNode = mix(color(0x000000), color(0xffffff), checker)
     this.object = new Mesh(geometry, material)
     this.object.name = 'start-finish'
+    this.object.receiveShadow = true
   }
 
   dispose(): void {

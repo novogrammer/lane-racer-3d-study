@@ -42,7 +42,15 @@ export class CourseLighting {
     }
     this.fixtures.instanceMatrix.needsUpdate = true
     this.fixtures.computeBoundingSphere()
-    this.lights = Array.from({ length: 4 }, () => new PointLight(0xffffff, settings.intensity, settings.distance, settings.decay))
+    this.lights = Array.from({ length: 4 }, () => {
+      const light = new PointLight(0xffffff, settings.intensity, settings.distance, settings.decay)
+      light.castShadow = true
+      light.shadow.mapSize.set(1024, 1024)
+      light.shadow.camera.near = 0.1
+      light.shadow.camera.far = settings.distance
+      light.shadow.normalBias = 0.02
+      return light
+    })
     this.object.add(this.fixtures, ...this.lights)
     this.update(0)
   }

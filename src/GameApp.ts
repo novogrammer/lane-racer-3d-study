@@ -1,6 +1,5 @@
 import {
   Color,
-  PointLight,
   HemisphereLight,
   PerspectiveCamera,
   Scene,
@@ -74,8 +73,7 @@ export class GameApp {
   private readonly ui: GameUI
   private readonly scene = new Scene()
   private readonly lighting: CourseLighting
-  private readonly followLight = new PointLight(0xffffff, 10, 40, 2)
-  private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 3)
+  private readonly ambientLight = new HemisphereLight(0xffffff, 0x4b6570, 1.5)
   private readonly camera: PerspectiveCamera
   private readonly postProcessing: GamePostProcessing
   private readonly renderer = new WebGPURenderer({ antialias: true })
@@ -91,6 +89,7 @@ export class GameApp {
   constructor(container: HTMLDivElement, settings: GameSettings) {
     this.container = container
     this.settings = settings
+    this.renderer.shadowMap.enabled = true
     this.course = new Course(settings.course)
     this.session = new GameSession({
       speed: this.course.length / settings.lapSeconds,
@@ -123,7 +122,7 @@ export class GameApp {
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.camera.add(this.audio.listener)
     this.scene.background = new Color(0x17252c)
-    this.scene.add(this.ambientLight, this.followLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object, this.boostGateView.object)
+    this.scene.add(this.ambientLight, this.lighting.object, this.courseView.object, this.startFinishView.object, this.playerView.object, this.obstacleView.object, this.boostGateView.object)
     this.postProcessing = new GamePostProcessing(this.renderer, this.scene, this.camera, settings.bloom)
     this.updateView()
     this.renderer.domElement.setAttribute('aria-label', '3Dレーンレースの習作')
@@ -217,7 +216,6 @@ export class GameApp {
     this.obstacleView.dispose()
     this.boostGateView.dispose()
     this.lighting.dispose()
-    this.followLight.dispose()
     this.ambientLight.dispose()
     this.scene.clear()
     this.renderer.domElement.remove()
@@ -248,7 +246,6 @@ export class GameApp {
     const distance = startDistance + this.session.viewDistance
     const position = this.course.pointAt(distance, this.session.laneAngle, playerSize / 2 + 0.03)
     const frame = this.course.sample(distance)
-    this.followLight.position.set(frame.x, frame.y, frame.z)
     this.lighting.update(distance)
     this.obstacleView.updateAnimation(this.session.elapsed)
     this.playerView.update(position, frame, this.session.laneAngle, this.session.player.hitFlashSecondsLeft,

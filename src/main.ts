@@ -7,7 +7,7 @@ const startDistance = 40
 const pipeRadius = 7
 const settings: GameSettings = {
   courseShape: 'tube',
-  lighting: { spacing: 40, intensity: 10, distance: 40, decay: 2 },
+  lighting: { spacing: 40, intensity: 30, distance: 40, decay: 2 },
   bloom: { strength: 0.9, radius: 0.2, threshold: 1.0 },
   course: {
     pipeRadius,

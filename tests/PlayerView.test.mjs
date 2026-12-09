@@ -34,8 +34,13 @@ test('actual player GLB keeps its materials and normalizes its width and center'
   assert.ok(bounds.getCenter(new Vector3()).length() < 1e-6)
   const materials = new Set()
   model.traverse(mesh => {
-    if (mesh.isMesh) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material)
+    if (!mesh.isMesh) return
+    assert.equal(mesh.castShadow, true)
+    assert.equal(mesh.receiveShadow, true)
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material)
   })
+  assert.equal(view.object.getObjectByName('damage-flash').castShadow, false)
+  assert.equal(view.object.getObjectByName('damage-flash').receiveShadow, false)
   assert.equal(materials.size, 12)
   assert.ok([...materials].some(material => material.name.includes('Racing green') && material.isMeshPhysicalMaterial))
   assert.ok([...materials].some(material => material.name.includes('tail LED') && material.emissiveIntensity > 1))

@@ -110,6 +110,8 @@ test('rerolling lanes reuses meshes and instance buffers while updating transfor
   assert.ok(view.object.children.every(batch => batch.count === 1))
   meshes(view.object).forEach((mesh, i) => {
     assert.equal(mesh, oldMeshes[i])
+    assert.equal(mesh.castShadow, true)
+    assert.equal(mesh.receiveShadow, true)
     assert.equal(mesh.parent, view.object)
     assert.equal(mesh.instanceMatrix, buffers[i])
     assert.equal(mesh.instanceMatrix.version, versions[i] + 1)

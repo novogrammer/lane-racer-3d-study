@@ -43,7 +43,8 @@ test('four fixed lights reassign at a fixture, with one behind and three ahead',
   assert.deepEqual(lighting.lights, pool)
   lighting.lights.forEach(light => {
     assert.equal(light.distance, 40)
-    assert.equal(light.castShadow, false)
+    assert.equal(light.castShadow, true)
+    assert.equal(light.shadow.camera.far, light.distance)
   })
   lighting.dispose()
 })

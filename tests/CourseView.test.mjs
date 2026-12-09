@@ -22,6 +22,8 @@ for (const shape of ['half-pipe', 'tube']) {
   test(`${shape} mesh faces inward and has a matching closed seam`, () => {
     const view = new CourseView(course, shape)
     const mesh = view.object.children[0]
+    assert.equal(mesh.castShadow, true)
+    assert.equal(mesh.receiveShadow, true)
     const positions = mesh.geometry.getAttribute('position')
     const normals = mesh.geometry.getAttribute('normal')
     const uvs = mesh.geometry.getAttribute('uv')

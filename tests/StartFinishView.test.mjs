@@ -9,6 +9,8 @@ for (const distance of [40, 95, 80, 0]) {
     const course = createRectangleCourse()
     const view = new StartFinishView(course, distance)
     const { geometry, material } = view.object
+    assert.equal(view.object.castShadow, false)
+    assert.equal(view.object.receiveShadow, true)
     const positions = geometry.getAttribute('position')
     const normals = geometry.getAttribute('normal')
     const uv = geometry.getAttribute('uv')

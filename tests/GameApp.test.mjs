@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera, PointLight } from 'three/webgpu'
+import { PerspectiveCamera } from 'three/webgpu'
 import { CourseLighting } from '../src/CourseLighting.ts'
 import { ObstacleView } from '../src/ObstacleView.ts'
 import { loadPlayerView } from './fixtures/PlayerModel.mjs'
@@ -25,7 +25,6 @@ function createView(config = {}) {
       camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 } },
     camera: new PerspectiveCamera(70, 16 / 9, 0.1, 350),
     lighting: new CourseLighting(course),
-    followLight: new PointLight(0xffffff, 100, 40, 2),
     playerView: { update() {} },
     obstacleView: new ObstacleView(course, session.obstacles, 2),
   })
@@ -72,7 +71,6 @@ test('damage plane follows the hit timer and freezes during pause without changi
   app.playerView.dispose()
   app.obstacleView.dispose()
   app.lighting.dispose()
-  app.followLight.dispose()
 })
 
 test('speed changes update the actual camera projection within the FOV limits', () => {
@@ -123,7 +121,6 @@ test('a boost gate widens FOV and strengthens cyan emission until expiry, freezi
   app.playerView.dispose()
   app.obstacleView.dispose()
   app.lighting.dispose()
-  app.followLight.dispose()
 })
 
 test('model steering follows the active hop, freezes at pause and resets on title return', async () => {
@@ -156,7 +153,6 @@ test('model steering follows the active hop, freezes at pause and resets on titl
   app.playerView.dispose()
   app.obstacleView.dispose()
   app.lighting.dispose()
-  app.followLight.dispose()
 })
 
 test('course lighting selects fixtures by view distance through lane changes, pauses, finish and title return', () => {
@@ -165,8 +161,6 @@ test('course lighting selects fixtures by view distance through lane changes, pa
     app.updateView()
     const distance = (90 + session.viewDistance) % app.course.length
     const rear = Math.floor(distance / app.lighting.spacing)
-    const center = app.course.sample(90 + session.viewDistance)
-    assert.deepEqual(app.followLight.position.toArray(), [center.x, center.y, center.z])
     assert.equal(app.lighting.lights.length, 4)
     app.lighting.lights.forEach((light, index) => {
       const fixture = (rear + index) % app.lighting.fixtures.count
@@ -174,7 +168,7 @@ test('course lighting selects fixtures by view distance through lane changes, pa
       assert.deepEqual(light.position.toArray(), [frame.x, frame.y + 7 - 1, frame.z])
     })
   }
-  const positions = () => [...app.lighting.lights, app.followLight].map(light => light.position.toArray())
+  const positions = () => app.lighting.lights.map(light => light.position.toArray())
   assertSelected()
   const startPositions = positions()
   session.setReady()
@@ -197,7 +191,6 @@ test('course lighting selects fixtures by view distance through lane changes, pa
   assertSelected()
   assert.deepEqual(positions(), startPositions)
   app.lighting.dispose()
-  app.followLight.dispose()
 })
 
 test('obstacle animation uses racing time and freezes during countdown, pause and results', () => {
@@ -234,7 +227,6 @@ test('obstacle animation uses racing time and freezes during countdown, pause an
   assertTime(0)
   app.obstacleView.dispose()
   app.lighting.dispose()
-  app.followLight.dispose()
 })
 
 test('a standing start keeps countdown FOV at 60, widens with acceleration and resets to 60 on title return', () => {
