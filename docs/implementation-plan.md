@@ -116,7 +116,13 @@ CPU上の自動テストでシーン・カメラ・設定の接続、描画の�
 
 レーン移動中の鼻先の向きは`PlayerView`内の`player-steering` Groupで車体だけに追加する。中心合わせ済みのモデルをこのGroupの子に置き、ルートのコース追従姿勢と分ける。`LaneMovement.transition`は進行中の1レーン移動の方向と進行率を返し、`Player.laneTransition`からGameApp経由でViewへ渡す。目標レーンの方向ではなく、現在の移動方向を使う。ViewでローカルY回転を`-direction * (20 * π / 180) * sin(π * progress)²`とする（このモデルの+Z前方とコースのレーン増加方向では負のY回転が対応する）。移動していなければ0度。最大20度はPlayerView内の調整用仮値とする。独立したタイマーや描画フレーム差分は使わず、ポーズでは向きを保持、各レーン到着時に正面へ戻し、切り返しはその後に反対へ向ける。ゴール後はレーン移動の進行を止める既存仕様に従い向きを保持し、タイトル復帰で正面へ戻る。ダメージPlaneはルート直下に残し、追加Y回転を適用しない。速度・所属レーン・接触判定は変更しない。
 
-現GLBは約124KB・30メッシュ・12材質で、画像テクスチャとアニメーションを持たない。車体の緑、キャノピー、ランプと推進器の発光、roughness・metalness・clearcoatを保持する。ダメージPlaneは`MeshBasicMaterial`（白・transparent・depthWrite false・DoubleSide・toneMapped false、depthTestは既定のtrue）を使う。`PlayerView.loadHitFlash(url)`で`TextureLoader`から`src/assets/textures/impact-flash.png`を読み込み、sRGBのカラーテクスチャとしてmapへ設定する。GameAppの起動準備で読み込み完了を待ち、使用後はPlayerViewがテクスチャも解放する。読み込み完了前にdisposeされた場合も、到着したテクスチャを解放する。残り時間`remaining`から`p = 1 - clamp(remaining / 0.5, 0, 1)`を求め、alphaは`min(1, 2 * (1 - p))`として前半0.25秒は1を維持し、最後の0.25秒で0へ線形にフェードアウトする。拡大率は`0.75 + 2.25 * p`とし、0.5秒で0.75から3.0へ線形に拡大する。基準の正方形の一辺は`playerSize * 1.5`。0.5秒で非表示にし、新しい接触で小さく明るい状態へ戻す。独立した時計は持たず、ポーズ中は拡大・フェードも停止する。Planeは自機のルートGroup直下のローカル原点に置くXY平面とし、現状の配置を維持する。描画モデルの寸法は速度補正・所属レーンによる接触判定へ使わない。ジオメトリ・マテリアル・テクスチャはSetで管理し、一度ずつ解放する。自動テストでは実GLBを読み込み、拡縮・中心合わせ・材質保持・解放を確認する。ブラウザー確認は未実施。
+現GLBは約124KB・30メッシュ・12材質で、画像テクスチャとアニメーションを持たない。車体の緑、キャノピー、ランプの発光、roughness・metalness・clearcoatを保持する。推進器のシアンは下記の倍率を適用する。ダメージPlaneは`MeshBasicMaterial`（白・transparent・depthWrite false・DoubleSide・toneMapped false、depthTestは既定のtrue）を使う。`PlayerView.loadHitFlash(url)`で`TextureLoader`から`src/assets/textures/impact-flash.png`を読み込み、sRGBのカラーテクスチャとしてmapへ設定する。GameAppの起動準備で読み込み完了を待ち、使用後はPlayerViewがテクスチャも解放する。読み込み完了前にdisposeされた場合も、到着したテクスチャを解放する。残り時間`remaining`から`p = 1 - clamp(remaining / 0.5, 0, 1)`を求め、alphaは`min(1, 2 * (1 - p))`として前半0.25秒は1を維持し、最後の0.25秒で0へ線形にフェードアウトする。拡大率は`0.75 + 2.25 * p`とし、0.5秒で0.75から3.0へ線形に拡大する。基準の正方形の一辺は`playerSize * 1.5`。0.5秒で非表示にし、新しい接触で小さく明るい状態へ戻す。独立した時計は持たず、ポーズ中は拡大・フェードも停止する。Planeは自機のルートGroup直下のローカル原点に置くXY平面とし、現状の配置を維持する。描画モデルの寸法は速度補正・所属レーンによる接触判定へ使わない。ジオメトリ・マテリアル・テクスチャはSetで管理し、一度ずつ解放する。自動テストでは実GLBを読み込み、拡縮・中心合わせ・材質保持・解放を確認する。ブラウザー確認は未実施。
+
+### 推進器の発光強度
+
+`PlayerView.load()`で`11 Cyan | thrust core`のMeshStandardMaterialを特定し、元のemissiveIntensityをMapへ一度だけ保存して通常時は2倍にする。共有材質を複数のメッシュが使用していても重ねて倍率を掛けない。更新時は既存の`hitFlashSecondsLeft > 0`の間だけ元の強度、それ以外は元の2倍を設定する。独立した演出タイマーや減速・回復状態の判定を追加しない。発光色・他の材質・ブルーム設定は変更しない。終了時にはリソース解放とともにMapもクリアする。GLB自体は変更せず、実行時に倍率を適用する。
+
+実GLBを使う自動テストで通常時の5倍、ダメージ演出中の元の強度、終了・再接触時の切り替え、他の材質と発光色の維持を確認する。GameAppのテストでは接触・ポーズ・演出終了を確認する。ブラウザーでの見た目は未確認。
 
 ### スタート・ゴールのチェッカー帯（実装済み）
 

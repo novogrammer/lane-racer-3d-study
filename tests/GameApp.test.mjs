@@ -38,16 +38,20 @@ test('damage plane follows the hit timer and freezes during pause without changi
   app.playerView = await loadPlayerView()
   const flash = app.playerView.object.getObjectByName('damage-flash')
   const colors = []
+  let cyan
   app.playerView.object.getObjectByName('player-model').traverse(mesh => {
     if (mesh.isMesh) colors.push([mesh.material, mesh.material.color.getHex()])
+    if (mesh.isMesh && mesh.material.name === '11 Cyan | thrust core') cyan = mesh.material
   })
   app.updateView()
+  const boostedIntensity = cyan.emissiveIntensity
   assert.equal(flash.visible, false)
   session.setReady()
   startRunning(session)
   session.advance(0.125)
   app.updateView()
   assert.equal(flash.visible, true)
+  assert.equal(cyan.emissiveIntensity, boostedIntensity / 5)
   assert.ok(flash.material.opacity > 0 && flash.material.opacity <= 1)
   const opacity = flash.material.opacity
   const scale = flash.scale.x
@@ -56,12 +60,14 @@ test('damage plane follows the hit timer and freezes during pause without changi
   app.updateView()
   assert.equal(flash.material.opacity, opacity)
   assert.equal(flash.scale.x, scale)
+  assert.equal(cyan.emissiveIntensity, boostedIntensity / 5)
   session.resume()
   session.advance(0.5)
   assert.equal(session.isSlowed, true)
   app.updateView()
   assert.equal(flash.visible, false)
   assert.equal(flash.material.opacity, 0)
+  assert.equal(cyan.emissiveIntensity, boostedIntensity)
   for (const [material, color] of colors) assert.equal(material.color.getHex(), color)
   app.playerView.dispose()
   app.obstacleView.dispose()

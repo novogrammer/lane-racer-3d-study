@@ -1,4 +1,4 @@
-import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three/webgpu'
+import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three/webgpu'
 import type { BufferGeometry, Material } from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CourseFrame, CoursePoint } from './Course.ts'
@@ -9,6 +9,7 @@ export class PlayerView {
   private readonly steering = new Group()
   private readonly size: number
   private readonly resources = new Set<BufferGeometry | Material | Texture>()
+  private readonly thrustMaterials = new Map<MeshStandardMaterial, number>()
   private readonly hitFlash: Mesh<PlaneGeometry, MeshBasicMaterial>
   private disposed = false
   private readonly forward = new Vector3()
@@ -51,6 +52,11 @@ export class PlayerView {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       for (const material of materials) {
         this.resources.add(material)
+        if (material instanceof MeshStandardMaterial && material.name === '11 Cyan | thrust core'
+          && !this.thrustMaterials.has(material)) {
+          this.thrustMaterials.set(material, material.emissiveIntensity)
+          material.emissiveIntensity *= 5
+        }
         for (const value of Object.values(material)) if (value instanceof Texture) this.resources.add(value)
       }
     })
@@ -74,6 +80,9 @@ export class PlayerView {
     this.steering.rotation.y = transition
       ? -transition.direction * (20 * Math.PI / 180) * Math.sin(Math.PI * transition.progress) ** 2 : 0
     this.hitFlash.visible = hitFlashSecondsLeft > 0
+    for (const [material, originalIntensity] of this.thrustMaterials) {
+      material.emissiveIntensity = originalIntensity * (this.hitFlash.visible ? 1 : 5)
+    }
     const progress = 1 - Math.max(0, Math.min(1, hitFlashSecondsLeft / 0.5))
     this.hitFlash.material.opacity = Math.min(1, (1 - progress) * 2)
     this.hitFlash.scale.setScalar(0.75 + 2.25 * progress)
@@ -96,5 +105,6 @@ export class PlayerView {
   private releaseResources(): void {
     for (const resource of this.resources) resource.dispose()
     this.resources.clear()
+    this.thrustMaterials.clear()
   }
 }
