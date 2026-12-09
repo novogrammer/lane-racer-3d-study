@@ -86,8 +86,14 @@ test('speed changes update the actual camera projection within the FOV limits', 
   }
 })
 
-test('passing a boost gate widens FOV linearly with speed, freezes at pause and eases back after expiry', () => {
+test('a boost gate widens FOV and strengthens cyan emission until expiry, freezing both during pause', async () => {
   const { app, session } = createView({ boostGates: [{ id: 'boost', distance: 1, lane: 3, length: 0.1 }] })
+  app.playerView = await loadPlayerView()
+  let cyan
+  app.playerView.object.getObjectByName('player-model').traverse(mesh => {
+    if (mesh.isMesh && mesh.material.name === '11 Cyan | thrust core') cyan = mesh.material
+  })
+  const normalIntensity = cyan.emissiveIntensity
   session.setReady()
   startRunning(session)
   session.advance(0.125)
@@ -95,6 +101,7 @@ test('passing a boost gate widens FOV linearly with speed, freezes at pause and 
   assert.equal(session.isHitFlashing, false)
   assert.equal(session.hitCount, 0)
   app.updateView()
+  assert.equal(cyan.emissiveIntensity, normalIntensity * 4)
   assert.ok(app.camera.fov > 70 && app.camera.fov < 80)
   assert.ok(Math.abs(app.camera.fov - (60 + session.speed)) < 1e-9)
   const fov = app.camera.fov
@@ -102,14 +109,18 @@ test('passing a boost gate widens FOV linearly with speed, freezes at pause and 
   session.advance(10)
   app.updateView()
   assert.equal(app.camera.fov, fov)
+  assert.equal(cyan.emissiveIntensity, normalIntensity * 4)
   session.resume()
   session.advance(0.9)
   app.updateView()
   const peak = app.camera.fov
+  assert.equal(cyan.emissiveIntensity, normalIntensity * 4)
   assert.ok(peak > fov && peak <= 80)
   session.advance(0.5)
   app.updateView()
   assert.ok(app.camera.fov < peak && app.camera.fov > 70)
+  assert.equal(cyan.emissiveIntensity, normalIntensity)
+  app.playerView.dispose()
   app.obstacleView.dispose()
   app.lighting.dispose()
   app.followLight.dispose()

@@ -75,13 +75,14 @@ export class PlayerView {
   }
 
   update(position: CoursePoint, frame: CourseFrame, angle: number, hitFlashSecondsLeft = 0,
-    transition?: LaneTransition): void {
+    transition?: LaneTransition, boostSecondsLeft = 0): void {
     // Turn the nose locally while preserving the course-aligned root pose.
     this.steering.rotation.y = transition
       ? -transition.direction * (20 * Math.PI / 180) * Math.sin(Math.PI * transition.progress) ** 2 : 0
     this.hitFlash.visible = hitFlashSecondsLeft > 0
+    const thrustMultiplier = this.hitFlash.visible ? 1 : boostSecondsLeft > 0 ? 20 : 5
     for (const [material, originalIntensity] of this.thrustMaterials) {
-      material.emissiveIntensity = originalIntensity * (this.hitFlash.visible ? 1 : 5)
+      material.emissiveIntensity = originalIntensity * thrustMultiplier
     }
     const progress = 1 - Math.max(0, Math.min(1, hitFlashSecondsLeft / 0.5))
     this.hitFlash.material.opacity = Math.min(1, (1 - progress) * 2)

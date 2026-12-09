@@ -249,7 +249,7 @@ export class GameApp {
     this.lighting.update(distance)
     this.obstacleView.updateAnimation(this.session.elapsed)
     this.playerView.update(position, frame, this.session.laneAngle, this.session.player.hitFlashSecondsLeft,
-      this.session.player.laneTransition)
+      this.session.player.laneTransition, this.session.player.boostSecondsLeft)
     this.camera.position.set(
       frame.x - frame.tangentX * cameraSettings.followDistance,
       frame.y + cameraSettings.height,

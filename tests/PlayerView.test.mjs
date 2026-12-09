@@ -57,7 +57,7 @@ test('player forward follows the tangent and its top follows the inward surface 
   view.dispose()
 })
 
-test('only cyan propulsion boosts its emission fivefold and returns to the GLB intensity during damage', async () => {
+test('only cyan propulsion changes emission for boost and prioritizes damage over boost', async () => {
   const view = await loadPlayerView()
   const materials = new Set()
   view.object.getObjectByName('player-model').traverse(mesh => {
@@ -70,9 +70,11 @@ test('only cyan propulsion boosts its emission fivefold and returns to the GLB i
   const otherIntensities = [...materials].filter(material => material !== cyan)
     .map(material => [material, material.emissiveIntensity])
   const frame = { tangentX: 1, tangentZ: 0, rightX: 0, rightZ: 1 }
-  for (const remaining of [0.5, 0.25, 0.001, 0, 0.5, 0]) {
-    view.update({ x: 0, y: 0, z: 0 }, frame, 0, remaining)
-    assert.ok(Math.abs(cyan.emissiveIntensity - 1.9175070428277365 * (remaining > 0 ? 1 : 5)) < 1e-6)
+  for (const [damageRemaining, boostRemaining, multiplier] of [
+    [0, 0, 5], [0, 1, 20], [0.5, 0.9, 1], [0.001, 0.4, 1], [0, 0.3, 20], [0, 0, 5], [0.5, 0, 1], [0, 0, 5],
+  ]) {
+    view.update({ x: 0, y: 0, z: 0 }, frame, 0, damageRemaining, undefined, boostRemaining)
+    assert.ok(Math.abs(cyan.emissiveIntensity - 1.9175070428277365 * multiplier) < 1e-6)
     assert.ok(cyan.emissive.equals(originalColor))
     for (const [material, intensity] of otherIntensities) assert.equal(material.emissiveIntensity, intensity)
   }
