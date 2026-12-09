@@ -13,7 +13,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | `src/CourseLighting.ts` | `CourseLighting`が天井の発光器具と4灯のPointLightを所有し、表示用進行位置から後方1灯・前方3灯を選択 |
 | `src/CourseView.ts` | `CourseView`がハーフパイプ／チューブの表示メッシュ、下半分7本のレーン位置ガイドとその描画リソースを所有 |
 | `src/BoostGate.ts` | 加速ゲートのID・中心線距離・レーン・判定長の設定型 |
-| `src/BoostGateView.ts` | `BoostGateView`が仮Cube群と共有geometry・materialを所有し、`dispose()`で解放 |
+| `src/BoostGateView.ts` | `BoostGateView`が発光リング群と共有geometry・materialを所有し、`dispose()`で解放 |
 | `src/Obstacle.ts` | 障害物のID・中心線上の配置距離・レーン・判定長と、追加抵抗の設定型 |
 | `src/ObstacleView.ts` | `ObstacleView`が機雷GLB・共有ジオメトリと材質・InstancedMesh群を所有し、`update()`で抽選結果を反映、`dispose()`で解放 |
 | `src/Player.ts` | `Player`が速度・加速と抵抗・ブースト残り時間・LaneMovement・接触後のダメージエフェクトタイマーを所有し、走行中とゴール後で同じ状態を使用 |
@@ -33,7 +33,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 | 場所 | 主な値 |
 | --- | --- |
-| `src/main.ts`の`settings.boostGates`・`boostGateSize`・`boostSpeedMultiplier`・`boostDurationSeconds` | 固定3地点・レーン・判定長2、仮Cubeの幅と高さ2、釣り合い速度倍率2・持続1秒 |
+| `src/main.ts`の`settings.boostGates`・`boostGateAppearance`・`boostSpeedMultiplier`・`boostDurationSeconds` | 固定3地点・レーン・判定長2、リング内径4.8・線径0.08・中心高さ1.98・発光強度2、釣り合い速度倍率2・持続1秒 |
 | `src/main.ts`の`settings.lighting` | 天井PointLightの基準の強さ10・間隔40・到達距離40・減衰2 |
 | `src/main.ts`の`settings.bloom` | ブルームの強さ0.9・広がり0.2・閾値1.0 |
 | `src/main.ts`の`settings` | コース形状・断面半径、開始距離、通常速度の基準時間、加速係数、ゴール後の減速基準時間、レーン移動時間、自機・障害物の寸法、障害物配置とペナルティ、カメラ、天井照明の間隔・強さ・到達距離・減衰 |
@@ -321,7 +321,7 @@ speed = Math.max(0, speed + acceleration * dt)
 
 追加抵抗は初期値0。`Run.setObstacleResistance(value)`で設定し、0に戻すと加速と速度依存の抵抗だけで回復する。接触時は一定時間だけ追加抵抗を与える方針で合意済み。障害物と重なっている時間には依存させず、走行中の時間で残り時間を管理し、一時停止中は減らさない。抵抗が残っている間に別の障害物へ接触した場合、抵抗の強さは加算せず、残り時間を規定の持続時間に戻す。持続時間も加算しない。強さ・持続時間は調整可能な仮値で検証し、最終調整値は未決定。接触判定は`Run`、追加抵抗と持続時間の管理は`Player`に実装済み。各刻みで進んだ区間から接触を検出し、次の固定刻みから追加抵抗を適用する（最大約8.3msの遅れ）。残り時間が1刻みより短い場合は、その残り時間だけ抵抗を適用して解除する。タイトルへ戻る際と走行開始時は新しい`Run`を生成し、速度・残り時間・接触済みIDを初期化する。
 
-### 加速ゲートの速度変化と仮表示（実装済み）
+### 加速ゲートの速度変化と発光リング（実装済み）
 
 `Player.boost()`でブースト残り時間を`boostDurationSeconds`（現在1秒）へ設定し、速度は直接変更しない。`boostSpeedMultiplier`（現在2）はブースト中に追加抵抗がない場合の釣り合い速度の倍率。駆動倍率はその二乗の4とし、速度依存の抵抗係数は変更しない。通常時は`dv/dt = A * (1 - (v / V)²) - R`、ブースト中は`A * (4 - (v / V)²) - R`となる。
 
@@ -349,7 +349,11 @@ boostGates: [
 
 `BoostGateConfig`はID・中心線距離・レーン・判定長を持つ。Runは障害物とゲートで区間生成・所属レーンとの交差判定を共有し、ゲート用の発動済みIDを別に保持する。判定区間は`[distance - length / 2, distance + length / 2]`。1/120秒の移動区間をレーン所属ごとに調べ、区間内への横移動や中間点ちょうどの所属切り替えも検出する。検出した刻みでブースト残り時間を設定し、次の固定刻みから駆動項を強める（最大約8.3msの遅れ）。各ゲートは1プレイ1回で、次のRun生成時にIDを初期化する。判定は走行中だけ行い、一時停止・カウントダウン・ゴール後は発動しない。接触による追加抵抗とダメージ演出タイマーはゲート通過で変更しない。
 
-`BoostGateView`が共有BoxGeometryとMeshStandardMaterial、固定配置のMesh群を所有する。明るいグリーン`0x66ff66`・roughness 0.6・metalness 0で、`settings.boostGateSize: 2`を幅と高さ、判定長2を表示の奥行きとする。表面から半寸法 + 0.03離し、コース接線と内向き法線に姿勢を合わせる。通過後もCubeを残す。GameAppがSceneへ追加し、終了時にはgeometry・materialを一度だけ解放する。新たな音・専用エフェクトは追加しない。最終的な表示や音は今後相談する。FOVは停止時60度・通常速度70度・釣り合い速度2倍で80度へ、現在速度に応じて線形に変化させる。
+`BoostGateView`が共有TorusGeometryとMeshStandardMaterial、固定配置のMesh群を所有する。`src/main.ts`の`settings.boostGateAppearance`から`innerDiameter: 4.8`・`tubeDiameter: 0.08`・`centerHeight: 1.98`・`emissiveIntensity: 2`を渡す。TorusGeometryの中心半径は`innerDiameter / 2 + tubeDiameter / 2 = 2.44`、管の半径は0.04、断面8分割・円周96分割とする。内径4.8・外径4.96となり、中心高さ1.98に対して下端はコース面へ約0.5めり込む。色と発光色は`0x66ff66`、roughness 0.6・metalness 0で、一定の発光を既存のブルームに入力する。
+
+リングのローカルXY面をコース接線に直角にし、+Yを断面の内向き法線へ合わせる。配置は`course.pointAt(gate.distance, laneAngle, centerHeight)`を使う。表示のスケールは1のままとし、`gate.length`は通過判定のみに使用する。レーン移動中の車体とリングの重なりは許容し、リング枠との物理判定は追加しない。通過後もリングを残す。GameAppがSceneへ追加し、終了時にgeometry・materialを一度だけ解放する。旧`boostGateSize`は廃止する。
+
+自動テストでは実ジオメトリの内外径と厚さ、各レーンとコース接線への姿勢、中心の配置と下端のめり込み量、判定長を変えても表示寸法が変わらないこと、共有リソースの解放を確認する。ブーストや抽選制限は既存のテストを維持する。新たな音・専用エフェクトは追加しない。FOVは停止時60度・通常速度70度・釣り合い速度2倍で80度を維持する。ブラウザーでの見た目・発光の印象・レーン移動中の重なりは未確認。
 
 ### 120Hzの固定時間刻み（実装済み）
 

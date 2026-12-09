@@ -22,6 +22,7 @@ import { GameUI } from './GameUI.ts'
 import { ObstacleView } from './ObstacleView.ts'
 import type { ObstacleConfig, ObstaclePenalty } from './Obstacle.ts'
 import { BoostGateView } from './BoostGateView.ts'
+import type { BoostGateViewSettings } from './BoostGateView.ts'
 import type { BoostGateConfig } from './BoostGate.ts'
 
 export interface GameSettings {
@@ -39,7 +40,7 @@ export interface GameSettings {
   obstacleSize: number
   obstaclePenalty: ObstaclePenalty
   boostGates: readonly BoostGateConfig[]
-  boostGateSize: number
+  boostGateAppearance: BoostGateViewSettings
   boostSpeedMultiplier: number
   boostDurationSeconds: number
   camera: {
@@ -116,7 +117,7 @@ export class GameApp {
     this.startFinishView = new StartFinishView(this.course, settings.startDistance)
     this.playerView = new PlayerView(settings.playerSize)
     this.obstacleView = new ObstacleView(this.course, this.session.obstacles, settings.obstacleSize)
-    this.boostGateView = new BoostGateView(this.course, settings.boostGates, settings.boostGateSize)
+    this.boostGateView = new BoostGateView(this.course, settings.boostGates, settings.boostGateAppearance)
     this.camera = new PerspectiveCamera(settings.camera.minVerticalFov, 1, 0.1, 350)
     this.camera.add(this.audio.listener)
     this.scene.background = new Color(0x17252c)

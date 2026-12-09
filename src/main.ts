@@ -58,7 +58,7 @@ const settings: GameSettings = {
     { id: 'boost-2', distance: startDistance + 355, lane: 2, length: 2 }, // バックストレート・中央の左隣
     { id: 'boost-3', distance: startDistance + 607, lane: 4, length: 2 }, // 最後のカーブ出口付近・中央の右隣
   ],
-  boostGateSize: 2,
+  boostGateAppearance: { innerDiameter: 4.8, tubeDiameter: 0.08, centerHeight: 1.98, emissiveIntensity: 2 },
   boostSpeedMultiplier: 2,
   boostDurationSeconds: 1,
   camera: { minVerticalFov: 60, normalVerticalFov: 70, maxVerticalFov: 80, followDistance: 10, height: 2, lookAhead: 6, targetDepth: 5.5 },
