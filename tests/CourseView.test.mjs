@@ -64,7 +64,7 @@ for (const shape of ['half-pipe', 'tube']) {
       }
       assert.ok(Array.from(positions.array).filter((_, i) => i % 3 === 1).some(y => Math.abs(y - 14) < 1e-6))
     }
-    assert.equal(view.object.children.length, 8, 'only the existing seven lane guides are drawn')
+    assert.equal(view.object.children.length, 1, 'lane markings share the course surface instead of separate lines')
     view.dispose()
   })
 }

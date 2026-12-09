@@ -21,7 +21,7 @@ export class StartFinishView {
       for (let j = 0; j <= radialSegments; j++) {
         const u = j / radialSegments
         const angle = -Math.PI / 2 + Math.PI * u
-        // Sit inside both the road surface and its lane guides (offset 0.025).
+        // Sit just inside the road surface, over its lane pattern.
         const point = course.pointAt(distance, angle, 0.05)
         positions.push(point.x, point.y, point.z)
         normals.push(-Math.sin(angle) * frame.rightX, Math.cos(angle), -Math.sin(angle) * frame.rightZ)
