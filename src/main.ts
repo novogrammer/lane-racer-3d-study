@@ -14,7 +14,7 @@ const settings: GameSettings = {
     shadow: { mapSize: 1024, near: 0.1, normalBias: 0.02 },
     fixture: { color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1, lightOffset: 1 },
   },
-  bloom: { strength: 0.9, radius: 0.2, threshold: 1.0 },
+  bloom: { strength: 0.9, radius: 0.2, threshold: 1.0, resolutionScale: 0.5 },
   course: {
     pipeRadius,
     segments: [

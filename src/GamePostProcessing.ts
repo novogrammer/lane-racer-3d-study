@@ -7,6 +7,7 @@ export interface BloomSettings {
   strength: number
   radius: number
   threshold: number
+  resolutionScale: number
 }
 
 export class GamePostProcessing {
@@ -19,6 +20,7 @@ export class GamePostProcessing {
     this.scenePass = pass(scene, camera)
     const sceneColor = this.scenePass.getTextureNode('output')
     this.bloomPass = bloom(sceneColor, settings.strength, settings.radius, settings.threshold)
+    this.bloomPass.setResolutionScale(settings.resolutionScale)
     this.pipeline = new RenderPipeline(renderer)
     this.pipeline.outputNode = sceneColor.add(this.bloomPass)
   }

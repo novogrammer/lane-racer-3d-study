@@ -35,7 +35,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 | --- | --- |
 | `src/main.ts`の`settings.boostGates`・`boostGateAppearance`・`boostSpeedMultiplier`・`boostDurationSeconds` | 固定3地点・レーン・判定長2、リング内径4.8・線径0.08・中心高さ1.98・発光強度2、釣り合い速度倍率2・持続1秒 |
 | `src/main.ts`の`settings.lighting` | SpotLightの色・強さ・間隔・到達距離・減衰・照射角・penumbra、補助光の色と強さ、影の解像度・near・normalBias、器具の色・発光・光源オフセット |
-| `src/main.ts`の`settings.bloom` | ブルームの強さ0.9・広がり0.2・閾値1.0 |
+| `src/main.ts`の`settings.bloom` | ブルームの強さ0.9・広がり0.2・閾値1.0・解像度倍率0.5 |
 | `src/main.ts`の`settings` | コース形状・断面半径、開始距離、通常速度の基準時間、加速係数、ゴール後の減速基準時間、レーン移動時間、自機・障害物の寸法、障害物配置とペナルティ、カメラ、天井照明の間隔・強さ・到達距離・減衰 |
 | `src/Player.ts` | 接触後のダメージエフェクト0.5秒、設定省略時の走行・ペナルティの既定値 |
 | `src/GameSession.ts` | カウントダウン合計3秒 |
@@ -110,7 +110,7 @@ Vite・TypeScript・Three.jsの既存構成を使い、第1段階の自動周回
 
 ### ブルームの描画パイプライン
 
-`GamePostProcessing`が`pass(scene, camera)`、`bloom(sceneColor, strength, radius, threshold)`、`RenderPipeline`を所有する。シーンのHDRカラーへブルームを加算して`pipeline.outputNode`に設定し、出力の色変換はRenderPipelineの既定処理を使う。`src/main.ts`に`settings.bloom = { strength: 0.9, radius: 0.2, threshold: 1.0 }`を置く。機雷の点滅ノード・倍率・色は変更しない。MRTによる選択的な抽出は行わず、3D画面全体の輝度から抽出する。
+`GamePostProcessing`が`pass(scene, camera)`、`bloom(sceneColor, strength, radius, threshold)`、`RenderPipeline`を所有する。シーンのHDRカラーへブルームを加算して`pipeline.outputNode`に設定し、出力の色変換はRenderPipelineの既定処理を使う。`src/main.ts`に`settings.bloom = { strength: 0.9, radius: 0.2, threshold: 1.0, resolutionScale: 0.5 }`を置く。`bloomPass.setResolutionScale(settings.resolutionScale)`で内部解像度を指定する。最初の抽出・ぼかし画像は描画解像度の縦横1/2となり、5段階のぼかしはそこから縮小する。Three.jsの既定と同じ倍率0.5を使う。シーン本体・影・最終出力の解像度には影響しない。自動テストでBloomNodeへの倍率の反映を確認する。機雷の点滅ノード・倍率・色は変更しない。MRTによる選択的な抽出は行わず、3D画面全体の輝度から抽出する。
 
 GameAppの`setAnimationLoop()`内で`postProcessing.render()`を呼ぶ。サイズとピクセル比は従来どおりレンダラーへ設定し、シーンパスとブルームのターゲットは各ノードが描画時に追従する。DOM UIはこのパイプラインへ含めない。WebGPURenderer内部のWebGL 2フォールバックでも同じ構成を使い、別の描画系への分岐は設けない。終了時はループを止めた後、RenderPipelineの出力マテリアル、ブルームの内部ターゲットと材質、シーンパスのターゲットをそれぞれ解放してからレンダラーを解放する。disposeは複数回呼んでも一度だけ解放する。
 
