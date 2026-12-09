@@ -96,7 +96,7 @@ test('impact flash expands and fades from the player timer, then restarts on ano
   view.dispose()
 })
 
-test('impact texture is loaded in sRGB and released exactly once', async t => {
+test('impact texture is uploaded in sRGB while hidden and released exactly once', async t => {
   const texture = new Texture()
   let disposals = 0
   texture.addEventListener('dispose', () => disposals++)
@@ -105,7 +105,14 @@ test('impact texture is loaded in sRGB and released exactly once', async t => {
     return texture
   })
   const view = new PlayerView(1.2)
-  await view.loadHitFlash('impact-flash.png')
+  let uploads = 0
+  await view.loadHitFlash('impact-flash.png', { initTexture(loaded) {
+    assert.equal(loaded, texture)
+    assert.equal(loaded.colorSpace, SRGBColorSpace)
+    assert.equal(view.object.getObjectByName('damage-flash').visible, false)
+    uploads++
+  } })
+  assert.equal(uploads, 1)
   assert.equal(loader.mock.callCount(), 1)
   assert.equal(view.object.getObjectByName('damage-flash').material.map, texture)
   assert.equal(texture.colorSpace, SRGBColorSpace)
@@ -121,7 +128,9 @@ test('a texture that finishes loading after disposal is released without attachi
   texture.addEventListener('dispose', () => disposals++)
   t.mock.method(TextureLoader.prototype, 'loadAsync', () => new Promise(resolve => { finish = resolve }))
   const view = new PlayerView(1.2)
-  const loading = view.loadHitFlash('impact-flash.png')
+  const loading = view.loadHitFlash('impact-flash.png', { initTexture() {
+    assert.fail('A disposed texture must not be uploaded.')
+  } })
   view.dispose()
   finish(texture)
   await loading

@@ -1,5 +1,5 @@
 import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three/webgpu'
-import type { BufferGeometry, Material } from 'three/webgpu'
+import type { BufferGeometry, Material, WebGPURenderer } from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CourseFrame, CoursePoint } from './Course.ts'
 import type { LaneTransition } from './LaneMovement.ts'
@@ -31,7 +31,7 @@ export class PlayerView {
     this.resources.add(this.hitFlash.material)
   }
 
-  async loadHitFlash(url: string): Promise<void> {
+  async loadHitFlash(url: string, renderer: Pick<WebGPURenderer, 'initTexture'>): Promise<void> {
     const texture = await new TextureLoader().loadAsync(url)
     if (this.disposed) {
       texture.dispose()
@@ -41,6 +41,8 @@ export class PlayerView {
     this.resources.add(texture)
     this.hitFlash.material.map = texture
     this.hitFlash.material.needsUpdate = true
+    // Upload while loading, even though the flash stays hidden until a collision.
+    renderer.initTexture(texture)
   }
 
   async load(url: string): Promise<void> {
