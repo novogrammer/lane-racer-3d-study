@@ -8,7 +8,7 @@ test('player view releases shared GLB resources once and detaches from the scene
   const parent = new Group()
   const view = await loadPlayerView()
   parent.add(view.object)
-  const resources = new Set()
+  const resources = new Set(view.resources)
   view.object.traverse(mesh => {
     if (!mesh.isMesh) return
     resources.add(mesh.geometry)
@@ -33,8 +33,10 @@ test('actual player GLB keeps its materials and normalizes its width and center'
   assert.ok(Math.abs(bounds.getSize(new Vector3()).x - width) < 1e-6)
   assert.ok(bounds.getCenter(new Vector3()).length() < 1e-6)
   const materials = new Set()
+  let meshCount = 0
   model.traverse(mesh => {
     if (!mesh.isMesh) return
+    meshCount++
     assert.equal(mesh.castShadow, true)
     assert.equal(mesh.receiveShadow, true)
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material)
@@ -42,6 +44,7 @@ test('actual player GLB keeps its materials and normalizes its width and center'
   assert.equal(view.object.getObjectByName('damage-flash').castShadow, false)
   assert.equal(view.object.getObjectByName('damage-flash').receiveShadow, false)
   assert.equal(materials.size, 12)
+  assert.equal(meshCount, 12)
   assert.ok([...materials].some(material => material.name.includes('Racing green') && material.isMeshPhysicalMaterial))
   assert.ok([...materials].some(material => material.name.includes('tail LED') && material.emissiveIntensity > 1))
   view.dispose()

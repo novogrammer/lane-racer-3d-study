@@ -51,6 +51,7 @@ test('mine preserves metallic armor and only emissive materials receive TSL blin
   const view = await loadObstacleView(createRectangleCourse(), [{ id: 'mine', distance: 65, lane: 3, length: 2 }])
   const materials = new Set(meshes(view.object).map(mesh => mesh.material))
   assert.equal(materials.size, 7)
+  assert.equal(view.object.children.length, 7)
   const armor = [...materials].find(material => material.name.includes('armor'))
   assert.ok(Math.abs(armor.metalness - 0.73) < 1e-6)
   assert.ok(Math.abs(armor.roughness - 0.31) < 1e-6)
