@@ -511,3 +511,26 @@ test('boost activation waits for GO, pauses with play and resets on the next run
   session.advance(3.3)
   near(session.speed, boostedSpeed)
 })
+
+test('boost notifications occur once per advance before finish and work again on a new run', () => {
+  const events = []
+  const session = new GameSession({ course: createCircleCourse(80), speed: 10, initialSpeed: 10,
+    boostGates: [
+      { id: 'one', distance: 1, lane: 3, length: 0.1 },
+      { id: 'two', distance: 2, lane: 3, length: 0.1 },
+      { id: 'avoided', distance: 3, lane: 4, length: 0.1 },
+    ] }, Math.random, {
+    onStart: () => events.push('start'), onBoost: () => events.push('boost'),
+    onFinish: () => events.push('finish'), onHit: () => events.push('hit'),
+  })
+  session.setReady()
+  session.begin()
+  session.advance(12)
+  assert.deepEqual(events, ['start', 'boost', 'finish'])
+  session.advance(100)
+  assert.deepEqual(events, ['start', 'boost', 'finish'])
+  session.returnToTitle()
+  session.begin()
+  session.advance(3.4)
+  assert.deepEqual(events, ['start', 'boost', 'finish', 'start', 'boost'])
+})

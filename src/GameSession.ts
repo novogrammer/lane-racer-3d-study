@@ -14,6 +14,7 @@ export type GamePhase = 'title' | 'countdown' | 'running' | 'paused' | 'result'
 export interface GameSessionEvents {
   onStart?: () => void
   onHit?: () => void
+  onBoost?: () => void
   onFinish?: () => void
   onPause?: () => void
   onResume?: () => void
@@ -112,8 +113,10 @@ export class GameSession {
       this.phaseValue = 'running'
     }
     const hitCount = this.run.hitCount
+    const boostCount = this.run.boostCount
     this.run.advance(delta)
     if (this.run.hitCount > hitCount) this.events.onHit?.()
+    if (this.run.boostCount > boostCount) this.events.onBoost?.()
     if (this.phaseValue === 'running' && this.run.phase === 'finishing') {
       this.phaseValue = 'result'
       this.events.onFinish?.()

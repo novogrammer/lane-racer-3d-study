@@ -19,7 +19,7 @@ class FakeAudioContext {
   async close() { this.state = 'closed'; this.closes++ }
   async decodeAudioData(bytes, onLoad) {
     const clip = new Uint8Array(bytes)[0]
-    const buffer = { clip, duration: [4, 8, 3, 1][clip] }
+    const buffer = { clip, duration: [4, 8, 3, 1, 1][clip] }
     onLoad?.(buffer)
     return buffer
   }
@@ -49,7 +49,8 @@ async function setup(t, config = {}) {
   const originalProgressEvent = globalThis.ProgressEvent
   if (!originalProgressEvent) globalThis.ProgressEvent = class extends Event {}
   const urls = { count: 'data:application/octet-stream;base64,AA==',
-    bgm: 'data:application/octet-stream;base64,AQ==', goal: 'data:application/octet-stream;base64,Ag==', hit: 'data:application/octet-stream;base64,Aw==' }
+    bgm: 'data:application/octet-stream;base64,AQ==', goal: 'data:application/octet-stream;base64,Ag==', hit: 'data:application/octet-stream;base64,Aw==',
+    boost: 'data:application/octet-stream;base64,BA==' }
   const context = new FakeAudioContext()
   ThreeAudioContext.setContext(context)
   const listener = new AudioListener()
@@ -63,6 +64,7 @@ async function setup(t, config = {}) {
   await audio.load()
   const session = new GameSession({ course: createCircleCourse(80), speed: 10, initialSpeed: 10, ...config }, Math.random, {
     onStart: () => audio.startCountdown(), onHit: () => audio.playHit(),
+    onBoost: () => audio.playBoost(),
     onFinish: () => audio.playGoal(), onPause: () => audio.pause(),
     onResume: () => audio.resume(), onTitle: () => audio.reset(),
   })
@@ -215,8 +217,8 @@ test('contacts crossed together in one update produce one hit sound even after r
   assert.equal(context.sources.filter(source => source.buffer.clip === 3).length, 1)
 })
 
-test('a boost gate changes speed without playing the contact sound', async t => {
-  const { context, session } = await setup(t, {
+test('a boost gate plays boost at full volume without playing the contact sound', async t => {
+  const { audio, context, session } = await setup(t, {
     boostGates: [{ id: 'boost', distance: 1, lane: 3, length: 0.1 }],
   })
   session.begin()
@@ -224,4 +226,51 @@ test('a boost gate changes speed without playing the contact sound', async t => 
   assert.ok(session.speed > 10)
   assert.equal(session.hitCount, 0)
   assert.equal(context.sources.filter(source => source.buffer.clip === 3).length, 0)
+  const boosts = context.sources.filter(source => source.buffer.clip === 4)
+  assert.equal(boosts.length, 1)
+  assert.equal(audio.sounds.get('boost').getVolume(), 1)
+  assert.deepEqual(boosts[0].starts, [[10, 0, undefined]])
+  assert.equal(boosts[0].output, audio.sounds.get('boost').gain)
+  session.advance(0.2)
+  assert.equal(context.sources.filter(source => source.buffer.clip === 4).length, 1)
+})
+
+test('boost SE pauses in place, restarts for another gate and resets on returning to title', async t => {
+  const { context, session } = await setup(t, {
+    boostGates: [
+      { id: 'first', distance: 2, lane: 3, length: 2 },
+      { id: 'second', distance: 12, lane: 3, length: 2 },
+      { id: 'avoided', distance: 5, lane: 4, length: 2 },
+    ],
+  })
+  const boosts = () => context.sources.filter(source => source.buffer.clip === 4)
+  session.begin()
+  session.advance(2.5)
+  assert.equal(boosts().length, 0)
+  session.advance(0.625)
+  assert.equal(boosts().length, 1)
+  session.pause()
+  session.advance(100)
+  assert.equal(context.state, 'suspended')
+  assert.deepEqual(boosts()[0].stops, [])
+  session.resume()
+  assert.equal(context.state, 'running')
+  assert.equal(boosts().length, 1)
+  for (let frame = 0; frame < 240 && boosts().length < 2; frame++) session.advance(1 / 120)
+  assert.equal(boosts().length, 2)
+  assert.equal(boosts()[0].stops.length, 1)
+  assert.equal(boosts()[0].disconnected, true)
+  session.advance(0.2)
+  assert.equal(boosts().length, 2)
+  session.advance(100)
+  assert.equal(session.phase, 'result')
+  session.advance(100)
+  assert.equal(boosts().length, 2)
+  assert.deepEqual(boosts()[1].stops, [], 'goal does not cut off a boost clip tail')
+  session.returnToTitle()
+  assert.equal(boosts()[1].stops.at(-1), context.currentTime)
+  assert.equal(boosts()[1].disconnected, true)
+  session.begin()
+  session.advance(3.125)
+  assert.equal(boosts().length, 3)
 })

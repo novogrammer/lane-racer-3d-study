@@ -5,6 +5,7 @@ export interface AudioSources {
   bgm: string
   goal: string
   hit: string
+  boost: string
 }
 
 /** Owns decoded clips, playback nodes and a clock that can pause with the game. */
@@ -22,7 +23,7 @@ export class GameAudio {
     this.listener = listener
     this.context = listener.context
     this.loader = loader
-    for (const key of ['count', 'bgm', 'goal', 'hit'] as const) this.sounds.set(key, new Audio(listener))
+    for (const key of ['count', 'bgm', 'goal', 'hit', 'boost'] as const) this.sounds.set(key, new Audio(listener))
     this.sounds.get('bgm')!.setLoop(true)
   }
 
@@ -44,11 +45,11 @@ export class GameAudio {
   }
 
   playHit(): void {
-    if (this.disposed) return
-    const hit = this.sounds.get('hit')!
-    hit.stop()
-    hit.disconnect()
-    this.play('hit')
+    this.playEffect('hit')
+  }
+
+  playBoost(): void {
+    this.playEffect('boost')
   }
 
   playGoal(): void {
@@ -99,6 +100,14 @@ export class GameAudio {
 
   private play(key: keyof AudioSources, delay = 0): void {
     this.sounds.get(key)!.play(delay)
+  }
+
+  private playEffect(key: 'hit' | 'boost'): void {
+    if (this.disposed) return
+    const sound = this.sounds.get(key)!
+    sound.stop()
+    sound.disconnect()
+    this.play(key)
   }
 
   private stop(): void {

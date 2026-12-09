@@ -69,6 +69,7 @@ export class GameApp {
     bgm: new URL('./assets/audio/bgm-loop.mp3', import.meta.url).href,
     goal: new URL('./assets/audio/goal.mp3', import.meta.url).href,
     hit: new URL('./assets/audio/hit.mp3', import.meta.url).href,
+    boost: new URL('./assets/audio/boost.mp3', import.meta.url).href,
   })
   private readonly ui: GameUI
   private readonly scene = new Scene()
@@ -107,6 +108,7 @@ export class GameApp {
     }, Math.random, {
       onStart: () => this.audio.startCountdown(),
       onHit: () => this.audio.playHit(),
+      onBoost: () => this.audio.playBoost(),
       onFinish: () => this.audio.playGoal(),
       onPause: () => this.audio.pause(),
       onResume: () => this.audio.resume(),
