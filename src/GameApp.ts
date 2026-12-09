@@ -193,6 +193,7 @@ export class GameApp {
     const inspector = new Inspector()
     this.renderer.inspector = inspector
     inspector.setVisible(true)
+    inspector.createParameters('描画').add(this.postProcessing, 'bloomEnabled').name('Bloom有効')
     this.resize()
     this.session.setReady()
     this.windowActive = document.hasFocus()

@@ -1,5 +1,5 @@
 import { RenderPipeline } from 'three/webgpu'
-import type { Camera, Scene, WebGPURenderer } from 'three/webgpu'
+import type { Camera, Node, Scene, WebGPURenderer } from 'three/webgpu'
 import { pass } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 
@@ -14,6 +14,8 @@ export class GamePostProcessing {
   private readonly scenePass: ReturnType<typeof pass>
   private readonly bloomPass: ReturnType<typeof bloom>
   private readonly pipeline: RenderPipeline
+  private readonly bloomOutput: Node
+  private bloomEnabledValue = true
   private disposed = false
 
   constructor(renderer: WebGPURenderer, scene: Scene, camera: Camera, settings: BloomSettings) {
@@ -22,7 +24,19 @@ export class GamePostProcessing {
     this.bloomPass = bloom(sceneColor, settings.strength, settings.radius, settings.threshold)
     this.bloomPass.setResolutionScale(settings.resolutionScale)
     this.pipeline = new RenderPipeline(renderer)
-    this.pipeline.outputNode = sceneColor.add(this.bloomPass)
+    this.bloomOutput = sceneColor.add(this.bloomPass)
+    this.pipeline.outputNode = this.bloomOutput
+  }
+
+  get bloomEnabled(): boolean {
+    return this.bloomEnabledValue
+  }
+
+  set bloomEnabled(enabled: boolean) {
+    if (this.disposed || enabled === this.bloomEnabledValue) return
+    this.bloomEnabledValue = enabled
+    this.pipeline.outputNode = enabled ? this.bloomOutput : this.scenePass.getTextureNode('output')
+    this.pipeline.needsUpdate = true
   }
 
   render(): void {

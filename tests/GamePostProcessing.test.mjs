@@ -21,6 +21,31 @@ test('bloom uses the configured scene, camera and parameters without changing th
   post.dispose()
 })
 
+test('bloom defaults to enabled and can bypass all bloom nodes while preserving scene and output transform', () => {
+  const post = new GamePostProcessing({ toneMapping: NoToneMapping, outputColorSpace: SRGBColorSpace },
+    new Scene(), new PerspectiveCamera(), { strength: 0.3, radius: 0.2, threshold: 0.8, resolutionScale: 0.5 })
+  const bloomOutput = post.pipeline.outputNode
+  const sceneColor = post.scenePass.getTextureNode('output')
+  assert.equal(post.bloomEnabled, true)
+  assert.notEqual(bloomOutput, sceneColor)
+  for (let i = 0; i < 2; i++) {
+    post.pipeline.needsUpdate = false
+    post.bloomEnabled = false
+    assert.equal(post.pipeline.needsUpdate, true)
+    assert.equal(post.pipeline.outputNode, sceneColor)
+    assert.equal(post.pipeline.outputColorTransform, true)
+    post.pipeline.needsUpdate = false
+    post.bloomEnabled = false
+    assert.equal(post.pipeline.needsUpdate, false)
+    post.bloomEnabled = true
+    assert.equal(post.pipeline.outputNode, bloomOutput)
+    assert.equal(post.pipeline.needsUpdate, true)
+  }
+  post.dispose()
+  post.bloomEnabled = false
+  assert.equal(post.bloomEnabled, true)
+})
+
 test('post-processing renders through the pipeline and releases all render targets once', t => {
   const post = new GamePostProcessing({ toneMapping: NoToneMapping, outputColorSpace: SRGBColorSpace },
     new Scene(), new PerspectiveCamera(), { strength: 0.3, radius: 0.2, threshold: 0.8, resolutionScale: 0.25 })
