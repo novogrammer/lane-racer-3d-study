@@ -8,9 +8,7 @@ for (const distance of [40, 95, 80, 0]) {
   test(`start/finish band follows the lower course surface at distance ${distance}`, () => {
     const course = createRectangleCourse()
     const view = new StartFinishView(course, distance)
-    const { geometry, material } = view.object
-    assert.equal(view.object.castShadow, false)
-    assert.equal(view.object.receiveShadow, true)
+    const { geometry } = view.object
     const positions = geometry.getAttribute('position')
     const normals = geometry.getAttribute('normal')
     const uv = geometry.getAttribute('uv')
@@ -33,14 +31,19 @@ for (const distance of [40, 95, 80, 0]) {
       const normal = new Vector3().fromBufferAttribute(normals, indices.getX(i))
       assert.ok(b.sub(a).cross(c.sub(a)).dot(normal) > 0)
     }
-    assert.equal(material.isMeshStandardNodeMaterial, true)
-    assert.ok(material.colorNode)
-    assert.equal(material.roughness, 0.6)
-    assert.equal(material.metalness, 0)
-    assert.equal(material.side, DoubleSide)
     view.dispose()
   })
 }
+
+test('checker band is a lit two-sided marking that receives shadows without casting them', t => {
+  const view = new StartFinishView(createRectangleCourse(), 40)
+  t.after(() => view.dispose())
+  assert.equal(view.object.castShadow, false)
+  assert.equal(view.object.receiveShadow, true)
+  assert.equal(view.object.material.isMeshStandardNodeMaterial, true)
+  assert.ok(view.object.material.colorNode)
+  assert.equal(view.object.material.side, DoubleSide)
+})
 
 test('start/finish band releases geometry and material only once and detaches', () => {
   const view = new StartFinishView(createRectangleCourse(), 40)

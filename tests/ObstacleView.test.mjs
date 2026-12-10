@@ -4,6 +4,7 @@ import { Box3, Group, Matrix4, Vector3 } from 'three/webgpu'
 import { ObstacleView } from '../src/ObstacleView.ts'
 import { LANE_ANGLES } from '../src/Course.ts'
 import { createRectangleCourse } from './fixtures/Courses.mjs'
+import { disposeModelAsset, loadModelAsset, materialAppearance, modelMaterials } from './fixtures/ModelAsset.mjs'
 import { loadObstacleView, obstacleModelUrl } from './fixtures/ObstacleModel.mjs'
 
 function meshes(object) {
@@ -19,18 +20,13 @@ function obstaclePose(view, index) {
   return matrix.multiply(part.matrixWorld.clone().invert())
 }
 
-test('actual mine GLB keeps proportions and follows the course with its bottom above the surface', async () => {
+test('mine follows the course tangent and lane surface with clearance beneath its body', async () => {
   const course = createRectangleCourse()
   const obstacles = [{ id: 'bottom', distance: 65, lane: 3, length: 2 },
     { id: 'wall', distance: 95, lane: 6, length: 3 }]
   const view = await loadObstacleView(course, obstacles)
   const bounds = new Box3().setFromObject(view.model)
   const dimensions = bounds.getSize(new Vector3())
-  assert.ok(Math.abs(dimensions.x - 2) < 1e-6)
-  assert.ok(bounds.getCenter(new Vector3()).length() < 1e-9)
-  const scale = view.model.scale
-  assert.equal(scale.x, scale.y)
-  assert.equal(scale.y, scale.z)
   assert.ok(view.object.children.length > 0)
   for (const batch of view.object.children) assert.equal(batch.count, 2)
   for (const [i, obstacle] of obstacles.entries()) {
@@ -47,30 +43,47 @@ test('actual mine GLB keeps proportions and follows the course with its bottom a
   view.dispose()
 })
 
-test('mine preserves metallic armor and only emissive materials receive TSL blinking', async () => {
+test('mine fits a requested width without changing proportions and is centered', async t => {
+  const { scene } = await loadModelAsset('obstacle-mine')
+  t.after(() => disposeModelAsset(scene))
+  const originalSize = new Box3().setFromObject(scene).getSize(new Vector3())
+  const width = 3.1
+  const view = await loadObstacleView(createRectangleCourse(), [], width)
+  t.after(() => view.dispose())
+  const bounds = new Box3().setFromObject(view.model)
+  const expectedSize = originalSize.multiplyScalar(width / originalSize.x)
+  assert.ok(bounds.getSize(new Vector3()).distanceTo(expectedSize) < 1e-6)
+  assert.ok(bounds.getCenter(new Vector3()).length() < 1e-9)
+})
+
+test('mine preserves source material appearance and adds an emission node only to emitting parts', async t => {
+  const { scene } = await loadModelAsset('obstacle-mine')
+  t.after(() => disposeModelAsset(scene))
   const view = await loadObstacleView(createRectangleCourse(), [{ id: 'mine', distance: 65, lane: 3, length: 2 }])
-  const materials = new Set(meshes(view.object).map(mesh => mesh.material))
-  assert.equal(materials.size, 7)
-  assert.equal(view.object.children.length, 7)
-  const armor = [...materials].find(material => material.name.includes('armor'))
-  assert.ok(Math.abs(armor.metalness - 0.73) < 1e-6)
-  assert.ok(Math.abs(armor.roughness - 0.31) < 1e-6)
-  assert.ok(Math.abs(armor.color.r - 0.06) < 1e-6)
-  const lights = [...materials].filter(material => material.emissive.getHex() !== 0)
-  assert.equal(lights.length, 2)
-  for (const material of materials) {
-    if (lights.includes(material)) {
+  t.after(() => view.dispose())
+  const originals = modelMaterials(scene)
+  const materials = modelMaterials(view.object)
+  assert.deepEqual(new Set(materials.keys()), new Set(originals.keys()))
+  assert.equal(view.object.children.length, originals.size, 'each material uses one instanced batch')
+  for (const [name, original] of originals) {
+    const material = materials.get(name)
+    assert.deepEqual(materialAppearance(material), materialAppearance(original), name)
+    if (original.emissive.getHex() !== 0) {
       assert.equal(material.isMeshStandardNodeMaterial, true)
       assert.ok(material.emissiveNode)
-      assert.ok(material.emissiveIntensity > 1)
-      assert.ok(material.emissive.r > material.emissive.g)
     } else {
       assert.equal(material.emissiveNode, undefined)
     }
   }
-  view.updateAnimation(0.375)
-  assert.equal(view.animationTime.value, 0.375)
-  view.dispose()
+})
+
+test('mine animation receives elapsed game time rather than keeping an independent clock', async t => {
+  const view = await loadObstacleView(createRectangleCourse(), [])
+  t.after(() => view.dispose())
+  for (const elapsed of [0, 0.375, 0.375, 0]) {
+    view.updateAnimation(elapsed)
+    assert.equal(view.animationTime.value, elapsed)
+  }
 })
 
 test('obstacle instances share resources and dispose each loaded resource exactly once', async () => {

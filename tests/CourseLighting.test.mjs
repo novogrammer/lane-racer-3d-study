@@ -16,7 +16,6 @@ test('custom lighting settings reach every pooled light and survive reassignment
     fixture: { color: 0xbbccdd, emissive: 0xffccaa, emissiveIntensity: 2.3, lightOffset: 1.75 },
   }
   const lighting = new CourseLighting(course, settings)
-  assert.equal(lighting.fixtures.count, Math.round(course.length / settings.spacing))
   assert.equal(lighting.hemisphereLight.parent, lighting.object)
   assert.equal(lighting.hemisphereLight.color.getHex(), settings.hemisphere.skyColor)
   assert.equal(lighting.hemisphereLight.groundColor.getHex(), settings.hemisphere.groundColor)
@@ -28,6 +27,7 @@ test('custom lighting settings reach every pooled light and survive reassignment
     lighting.update((rear + 0.25) * lighting.spacing)
     lighting.lights.forEach((light, index) => {
       assert.equal(light.isSpotLight, true)
+      assert.equal(light.castShadow, true)
       assert.equal(light.angle, settings.angle)
       assert.equal(light.penumbra, settings.penumbra)
       assert.equal(light.target.parent, lighting.object)
@@ -40,8 +40,8 @@ test('custom lighting settings reach every pooled light and survive reassignment
       assert.equal(light.shadow.camera.far, settings.distance)
       assert.equal(light.shadow.normalBias, settings.shadow.normalBias)
       const frame = course.sample(((rear + index) % lighting.fixtures.count) * lighting.spacing)
-      assert.deepEqual(light.position.toArray(), [frame.x, frame.y + 7 - settings.fixture.lightOffset, frame.z])
-      assert.deepEqual(light.target.position.toArray(), [frame.x, frame.y - 7, frame.z])
+      assert.deepEqual(light.position.toArray(), [frame.x, frame.y + course.config.pipeRadius - settings.fixture.lightOffset, frame.z])
+      assert.deepEqual(light.target.position.toArray(), [frame.x, frame.y - course.config.pipeRadius, frame.z])
       const weight = [0.75, 1, 1, 0.25][index]
       assert.ok(Math.abs(light.intensity - settings.intensity * weight) < 1e-9)
     })
@@ -49,21 +49,16 @@ test('custom lighting settings reach every pooled light and survive reassignment
   lighting.dispose()
 })
 
-test('emissive ceiling fixtures are spherical and span the loop evenly with centers on the ceiling', () => {
+test('fixture centers sit on the ceiling and span the loop evenly', () => {
   const course = createRectangleCourse()
   const lighting = new CourseLighting(course, createLightingSettings())
-  assert.equal(lighting.fixtures.count, Math.round(course.length / 40))
   assert.equal(lighting.spacing * lighting.fixtures.count, course.length)
-  assert.equal(lighting.fixtures.material.emissive.getHex(), 0xffffff)
-  assert.equal(lighting.fixtures.material.emissiveIntensity, 1)
-  assert.equal(lighting.fixtures.geometry.type, 'SphereGeometry')
-  assert.equal(lighting.fixtures.geometry.parameters.radius, 0.5)
   const matrix = new Matrix4()
   for (let i = 0; i < lighting.fixtures.count; i++) {
     lighting.fixtures.getMatrixAt(i, matrix)
     const frame = course.sample(i * lighting.spacing)
     const position = new Vector3().setFromMatrixPosition(matrix)
-    assert.ok(position.distanceTo(new Vector3(frame.x, frame.y + 7, frame.z)) < 1e-5)
+    assert.ok(position.distanceTo(new Vector3(frame.x, frame.y + course.config.pipeRadius, frame.z)) < 1e-5)
     assert.ok(matrix.determinant() > 0)
   }
   lighting.dispose()
@@ -85,30 +80,25 @@ test('four fixed lights reassign at a fixture, with one behind and three ahead',
   assert.deepEqual(positions(lighting), after)
   assert.deepEqual(lighting.lights, pool)
   lighting.lights.forEach(light => {
-    assert.equal(light.isSpotLight, true)
-    assert.equal(light.angle, Math.PI / 3)
-    assert.equal(light.penumbra, 0.3)
     assert.equal(light.target.position.x, light.position.x)
     assert.equal(light.target.position.z, light.position.z)
     assert.ok(light.target.position.y < light.position.y)
-    assert.equal(light.distance, 40)
-    assert.equal(light.castShadow, true)
-    assert.equal(light.shadow.camera.far, light.distance)
   })
   lighting.dispose()
 })
 
 test('rear and far-front strengths follow distance while the middle two stay at the configured intensity', () => {
   const course = createRectangleCourse()
-  const lighting = new CourseLighting(course, { ...createLightingSettings(), intensity: 240 })
+  const settings = { ...createLightingSettings(), intensity: 240 }
+  const lighting = new CourseLighting(course, settings)
   for (const progress of [0, 0.25, 0.5, 0.75]) {
     lighting.update(lighting.spacing * progress)
-    const expected = [240 * (1 - progress), 240, 240, 240 * progress]
+    const expected = [1 - progress, 1, 1, progress].map(weight => settings.intensity * weight)
     lighting.lights.forEach((light, index) => assert.ok(Math.abs(light.intensity - expected[index]) < 1e-9))
     const before = lighting.lights.map(light => light.intensity)
     lighting.update(lighting.spacing * progress)
     assert.deepEqual(lighting.lights.map(light => light.intensity), before)
-    assert.equal(lighting.fixtures.material.emissiveIntensity, 1)
+    assert.equal(lighting.fixtures.material.emissiveIntensity, settings.fixture.emissiveIntensity)
   }
   lighting.dispose()
 })

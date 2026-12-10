@@ -48,4 +48,6 @@ npm run build
 ## ドキュメント
 
 - [ゲーム仕様](docs/game-spec.md)：合意済みの仕様、現在の仮値、最終調整待ち・未決定の事項
-- [実装方針](docs/implementation-plan.md)：現在の責務分担、座標・速度計算、リソース管理、検討経緯、確認方針
+- [実装方針](docs/implementation-plan.md)：現在の責務分担、座標・速度計算、リソース管理、確認方針
+- [調整値](docs/tuning.md)：現在の数値と設定場所
+- [開発履歴](docs/development-history.md)：過去の実装段階、比較案、調整時の記録

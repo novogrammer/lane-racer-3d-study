@@ -3,17 +3,18 @@ import { test } from 'node:test'
 import { NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace } from 'three/webgpu'
 import { GamePostProcessing } from '../src/GamePostProcessing.ts'
 
-test('bloom uses the configured scene, camera and parameters without changing the renderer output transform', () => {
+test('bloom forwards supplied settings while preserving the scene and renderer output transform', () => {
   const renderer = { toneMapping: NoToneMapping, outputColorSpace: SRGBColorSpace }
   const scene = new Scene()
   const camera = new PerspectiveCamera()
-  const post = new GamePostProcessing(renderer, scene, camera, { strength: 0.3, radius: 0.2, threshold: 0.8, resolutionScale: 0.25 })
+  const settings = { strength: 0.3, radius: 0.2, threshold: 0.8, resolutionScale: 0.25 }
+  const post = new GamePostProcessing(renderer, scene, camera, settings)
   assert.equal(post.scenePass.scene, scene)
   assert.equal(post.scenePass.camera, camera)
-  assert.equal(post.bloomPass.strength.value, 0.3)
-  assert.equal(post.bloomPass.radius.value, 0.2)
-  assert.equal(post.bloomPass.threshold.value, 0.8)
-  assert.equal(post.bloomPass.getResolutionScale(), 0.25)
+  assert.equal(post.bloomPass.strength.value, settings.strength)
+  assert.equal(post.bloomPass.radius.value, settings.radius)
+  assert.equal(post.bloomPass.threshold.value, settings.threshold)
+  assert.equal(post.bloomPass.getResolutionScale(), settings.resolutionScale)
   assert.equal(post.pipeline.renderer, renderer)
   assert.equal(post.pipeline.outputColorTransform, true)
   assert.equal(renderer.toneMapping, NoToneMapping)

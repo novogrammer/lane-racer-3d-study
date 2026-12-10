@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Box3, Group, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three/webgpu'
 import { PlayerView } from '../src/PlayerView.ts'
+import { disposeModelAsset, loadModelAsset, materialAppearance, modelMaterials, modelMeshes } from './fixtures/ModelAsset.mjs'
 import { loadPlayerView } from './fixtures/PlayerModel.mjs'
 
 test('player view releases shared GLB resources once and detaches from the scene', async () => {
@@ -25,29 +26,46 @@ test('player view releases shared GLB resources once and detaches from the scene
   for (const count of disposeCounts.values()) assert.equal(count, 1)
 })
 
-test('actual player GLB keeps its materials and normalizes its width and center', async () => {
-  const width = 0.75 * 2 * 7 * Math.sin(Math.PI / 12)
-  const view = await loadPlayerView(width)
-  const model = view.object.getObjectByName('player-model')
-  const bounds = new Box3().setFromObject(model)
-  assert.ok(Math.abs(bounds.getSize(new Vector3()).x - width) < 1e-6)
-  assert.ok(bounds.getCenter(new Vector3()).length() < 1e-6)
-  const materials = new Set()
-  let meshCount = 0
-  model.traverse(mesh => {
-    if (!mesh.isMesh) return
-    meshCount++
+for (const width of [1.1, 3.4]) {
+  test(`player fits requested width ${width} without changing model proportions and is centered`, async t => {
+    const { scene } = await loadModelAsset('player')
+    t.after(() => disposeModelAsset(scene))
+    const originalSize = new Box3().setFromObject(scene).getSize(new Vector3())
+    const view = await loadPlayerView(width)
+    t.after(() => view.dispose())
+    const bounds = new Box3().setFromObject(view.object.getObjectByName('player-model'))
+    const actualSize = bounds.getSize(new Vector3())
+    const expectedSize = originalSize.multiplyScalar(width / originalSize.x)
+    assert.ok(actualSize.distanceTo(expectedSize) < 1e-6)
+    assert.ok(bounds.getCenter(new Vector3()).length() < 1e-6)
+  })
+}
+
+test('player preserves source materials, modifying only the cyan thrust intensity on load', async t => {
+  const { scene } = await loadModelAsset('player')
+  t.after(() => disposeModelAsset(scene))
+  const view = await loadPlayerView()
+  t.after(() => view.dispose())
+  const materials = modelMaterials(view.object.getObjectByName('player-model'))
+  const originals = modelMaterials(scene)
+  assert.deepEqual(new Set(materials.keys()), new Set(originals.keys()))
+  for (const [name, original] of originals) {
+    const expected = materialAppearance(original)
+    if (name === '11 Cyan | thrust core') expected.emissiveIntensity *= 5
+    assert.deepEqual(materialAppearance(materials.get(name)), expected, name)
+  }
+})
+
+test('player body casts and receives shadows while the impact overlay does neither', async t => {
+  const view = await loadPlayerView()
+  t.after(() => view.dispose())
+  for (const mesh of modelMeshes(view.object.getObjectByName('player-model'))) {
     assert.equal(mesh.castShadow, true)
     assert.equal(mesh.receiveShadow, true)
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material)
-  })
-  assert.equal(view.object.getObjectByName('damage-flash').castShadow, false)
-  assert.equal(view.object.getObjectByName('damage-flash').receiveShadow, false)
-  assert.equal(materials.size, 12)
-  assert.equal(meshCount, 12)
-  assert.ok([...materials].some(material => material.name.includes('Racing green') && material.isMeshPhysicalMaterial))
-  assert.ok([...materials].some(material => material.name.includes('tail LED') && material.emissiveIntensity > 1))
-  view.dispose()
+  }
+  const flash = view.object.getObjectByName('damage-flash')
+  assert.equal(flash.castShadow, false)
+  assert.equal(flash.receiveShadow, false)
 })
 
 test('player forward follows the tangent and its top follows the inward surface normal', () => {
@@ -65,28 +83,35 @@ test('player forward follows the tangent and its top follows the inward surface 
   view.dispose()
 })
 
-test('only cyan propulsion changes emission for boost and prioritizes damage over boost', async () => {
+test('cyan thrust follows normal and boost states, with damage taking priority', async t => {
+  const { scene } = await loadModelAsset('player')
+  t.after(() => disposeModelAsset(scene))
+  const original = modelMaterials(scene).get('11 Cyan | thrust core')
   const view = await loadPlayerView()
-  const materials = new Set()
-  view.object.getObjectByName('player-model').traverse(mesh => {
-    if (mesh.isMesh) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material)
-  })
-  const cyan = [...materials].find(material => material.name === '11 Cyan | thrust core')
-  assert.ok(cyan)
-  assert.ok(Math.abs(cyan.emissiveIntensity - 5 * 1.9175070428277365) < 1e-6)
-  const originalColor = cyan.emissive.clone()
-  const otherIntensities = [...materials].filter(material => material !== cyan)
-    .map(material => [material, material.emissiveIntensity])
+  t.after(() => view.dispose())
+  const materials = modelMaterials(view.object.getObjectByName('player-model'))
+  const cyan = materials.get(original.name)
+  const otherAppearances = new Map([...materials].filter(([name]) => name !== original.name)
+    .map(([name, material]) => [name, materialAppearance(material)]))
   const frame = { tangentX: 1, tangentZ: 0, rightX: 0, rightZ: 1 }
-  for (const [damageRemaining, boostRemaining, multiplier] of [
-    [0, 0, 5], [0, 1, 20], [0.5, 0.9, 1], [0.001, 0.4, 1], [0, 0.3, 20], [0, 0, 5], [0.5, 0, 1], [0, 0, 5],
-  ]) {
-    view.update({ x: 0, y: 0, z: 0 }, frame, 0, damageRemaining, undefined, boostRemaining)
-    assert.ok(Math.abs(cyan.emissiveIntensity - 1.9175070428277365 * multiplier) < 1e-6)
-    assert.ok(cyan.emissive.equals(originalColor))
-    for (const [material, intensity] of otherIntensities) assert.equal(material.emissiveIntensity, intensity)
+  const cases = [
+    { name: 'normal driving', damage: 0, boost: 0, multiplier: 5 },
+    { name: 'boost starts', damage: 0, boost: 1, multiplier: 20 },
+    { name: 'damage overrides an active boost', damage: 0.5, boost: 0.9, multiplier: 1 },
+    { name: 'damage retains priority until it expires', damage: 0.001, boost: 0.4, multiplier: 1 },
+    { name: 'remaining boost returns after damage', damage: 0, boost: 0.3, multiplier: 20 },
+    { name: 'normal emission returns after boost', damage: 0, boost: 0, multiplier: 5 },
+    { name: 'damage also affects normal driving', damage: 0.5, boost: 0, multiplier: 1 },
+    { name: 'normal emission returns after damage', damage: 0, boost: 0, multiplier: 5 },
+  ]
+  for (const state of cases) {
+    await t.test(state.name, () => {
+      view.update({ x: 0, y: 0, z: 0 }, frame, 0, state.damage, undefined, state.boost)
+      assert.ok(Math.abs(cyan.emissiveIntensity - original.emissiveIntensity * state.multiplier) < 1e-6)
+      assert.ok(cyan.emissive.equals(original.emissive))
+      for (const [name, expected] of otherAppearances) assert.deepEqual(materialAppearance(materials.get(name)), expected)
+    })
   }
-  view.dispose()
 })
 
 test('impact flash expands and fades from the player timer, then restarts on another hit', () => {

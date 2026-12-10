@@ -1,37 +1,38 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Box3, Vector3 } from 'three/webgpu'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { disposeModelAsset, loadModelAsset, modelMaterials, modelMeshes } from './fixtures/ModelAsset.mjs'
 
-for (const [name, count, dimensions, emissiveNames] of [
-  ['player', 12, [1.23296082, 0.60117245, 1.533], ['10 Red | tail LED', '11 Cyan | thrust core']],
-  ['obstacle-mine', 7, [1.35237384, 1.512, 1.28618395], ['06 Deep red • seam lights', '05 Hot red • collar lights']],
-]) {
-  test(`${name} GLB is already merged by material with its original dimensions and emissive parts`, async () => {
-    const bytes = readFileSync(new URL(`../src/assets/models/${name}.glb`, import.meta.url))
-    const { scene, animations } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')
-    const meshes = []
+for (const name of ['player', 'obstacle-mine']) {
+  test(`${name} is exported as static geometry with one mesh per material`, async t => {
+    const { scene, animations } = await loadModelAsset(name)
+    t.after(() => disposeModelAsset(scene))
+    const meshes = modelMeshes(scene)
+    assert.ok(meshes.length > 0)
     const materials = new Set()
-    const geometries = new Set()
-    scene.traverse(mesh => {
-      if (!mesh.isMesh) return
-      meshes.push(mesh)
-      assert.equal(Array.isArray(mesh.material), false, 'one material per mesh')
-      assert.equal(materials.has(mesh.material), false, 'a material must not be split across meshes')
+    for (const mesh of meshes) {
+      assert.equal(Array.isArray(mesh.material), false, 'each mesh uses one material')
+      assert.equal(materials.has(mesh.material), false, 'parts using the same material are already joined')
       materials.add(mesh.material)
-      geometries.add(mesh.geometry)
-      assert.equal(mesh.isSkinnedMesh, undefined)
+      assert.ok(!mesh.isSkinnedMesh, 'the runtime does not animate a skeleton')
       assert.equal(Object.keys(mesh.geometry.morphAttributes).length, 0)
-    })
-    assert.equal(meshes.length, count)
-    assert.equal(materials.size, count)
+    }
     assert.equal(animations.length, 0)
-    const actualSize = new Box3().setFromObject(scene).getSize(new Vector3()).toArray()
-    dimensions.forEach((value, i) => assert.ok(Math.abs(actualSize[i] - value) < 1e-6))
-    const emitters = [...materials].filter(material => material.emissive.getHex() !== 0)
-    assert.deepEqual(emitters.map(material => material.name), emissiveNames)
-    for (const geometry of geometries) geometry.dispose()
-    for (const material of materials) material.dispose()
   })
 }
+
+test('player exposes an independently addressable cyan thrust material for game-driven emission', async t => {
+  const { scene } = await loadModelAsset('player')
+  t.after(() => disposeModelAsset(scene))
+  const cyan = modelMaterials(scene).get('11 Cyan | thrust core')
+  assert.ok(cyan, 'PlayerView identifies the thrust material by this name')
+  assert.ok(cyan.emissive.getHex() !== 0)
+  assert.ok(cyan.emissiveIntensity > 0)
+})
+
+test('mine keeps emitting lights separate from its non-emitting body so only lights can blink', async t => {
+  const { scene } = await loadModelAsset('obstacle-mine')
+  t.after(() => disposeModelAsset(scene))
+  const materials = [...modelMaterials(scene).values()]
+  assert.ok(materials.some(material => material.emissive.getHex() !== 0))
+  assert.ok(materials.some(material => material.emissive.getHex() === 0))
+})
