@@ -54,7 +54,6 @@ test('seven lane positions lie on a semicircle, with the middle at the bottom', 
   near(course.pointAt(40, LANE_ANGLES[0]).y, 7)
   near(course.pointAt(40, LANE_ANGLES[6]).y, 7)
   near(course.pointAt(40, 0, 0.63).y, 0.63)
-  assert.throws(() => new Course({ pipeRadius: 7, segments: [{ type: 'turn', direction: 'right', radius: 7 }] }))
 })
 
 test('the original rounded rectangle retains its section positions and arc shape', () => {
@@ -142,6 +141,7 @@ test('courses must close in position and heading, and must have valid dimensions
     ],
   }), /must close/)
   assert.throws(() => new Course({ pipeRadius: 0, segments: course.config.segments }), /Pipe radius/)
+  assert.throws(() => new Course({ pipeRadius: 7, segments: [{ type: 'turn', direction: 'right', radius: 7 }] }), /Turn radius/)
   assert.throws(() => new Course({ pipeRadius: 7, segments: [{ type: 'straight', length: 0 }] }), /Straight length/)
   assert.throws(() => new Course({ pipeRadius: 7, segments: [{ type: 'turn', direction: 'right', radius: Infinity }] }), /Turn radius/)
 })

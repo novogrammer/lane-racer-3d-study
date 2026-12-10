@@ -89,6 +89,9 @@ test('large and subdivided time steps reach the same position', () => {
   for (let i = 0; i < 53; i++) small.advance(0.01)
   near(small.angle, large.angle)
   assert.equal(small.lane, large.lane)
+})
+
+test('a zero lane movement duration is rejected', () => {
   assert.throws(() => new LaneMovement(0))
 })
 

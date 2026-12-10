@@ -105,12 +105,23 @@ test('boost equilibrium is twice normal speed and resistance stays additive', ()
   near(player.resistanceSecondsLeft, 0.5 - 1 / 120)
 })
 
-test('boost applies only its remaining duration, refreshes without stacking and ends after finishing', () => {
-  const partial = new Player({ speed: 10, initialSpeed: 10, boostDurationSeconds: 0.01 })
-  partial.boost()
-  partial.advanceDriving(0.02)
-  near(partial.speed, 10.72)
-  assert.equal(partial.boostSecondsLeft, 0)
+test('boost adds acceleration only for its remaining duration when an update crosses expiry', () => {
+  const normalSpeed = 10
+  const acceleration = 24
+  const boostMultiplier = 2
+  const remainingBoostSeconds = 0.01
+  const player = new Player({ speed: normalSpeed, initialSpeed: normalSpeed,
+    driveAcceleration: acceleration, boostSpeedMultiplier: boostMultiplier,
+    boostDurationSeconds: remainingBoostSeconds })
+  player.boost()
+  player.advanceDriving(0.02)
+  // At normal speed, normal driving and resistance balance; only the extra boost acts.
+  const extraAcceleration = acceleration * (boostMultiplier ** 2 - 1)
+  near(player.speed, normalSpeed + extraAcceleration * remainingBoostSeconds)
+  assert.equal(player.boostSecondsLeft, 0)
+})
+
+test('another boost refreshes its duration without stacking acceleration or adding time', () => {
   const once = new Player({ speed: 10, initialSpeed: 10 })
   const twice = new Player({ speed: 10, initialSpeed: 10 })
   once.boost()
@@ -120,10 +131,17 @@ test('boost applies only its remaining duration, refreshes without stacking and 
   near(once.speed, twice.speed)
   twice.boost()
   assert.equal(twice.boostSecondsLeft, 1)
-  const speed = twice.speed
-  twice.advanceAfterFinish(1, 5)
-  near(twice.speed, Math.max(0, speed - 5))
-  assert.equal(twice.boostSecondsLeft, 0)
+})
+
+test('an active boost expires after finishing while speed follows only the finish deceleration', () => {
+  const initialSpeed = 20
+  const deceleration = 5
+  const elapsed = 1
+  const player = new Player({ speed: 10, initialSpeed })
+  player.boost()
+  player.advanceAfterFinish(elapsed, deceleration)
+  near(player.speed, initialSpeed - deceleration * elapsed)
+  assert.equal(player.boostSecondsLeft, 0)
 })
 
 test('boost equilibrium speed and duration are configurable and must be valid', () => {
