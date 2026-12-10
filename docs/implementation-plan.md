@@ -169,7 +169,7 @@ SpotLightの各targetも照明Groupへ追加し、`update()`で光源と同じ�
 - 表示用の進行位置`startDistance + session.viewDistance`から、中心線上で直近の後方1灯と前方3灯を選ぶ。始点・終点は循環する並びとして扱う。SpotLightは4個を使い回し、対象外の器具について照明計算を行わない。器具と同じ進行位置になった時点で後方側に含める。
 - 照明間の進行率`p = (周回内の進行位置 - 後方器具の距離) / 実間隔`を0〜1に制限し、後方から順に強さを`基準値 × [1 - p, 1, 1, p]`とする。照明間隔全体で線形にフェードし、時間ベースの更新や追加のSpotLightは使わない。通過時には対象を切り替え、0％になった後方の分を0％の新しい最前方へ割り当てる。位置は器具の下に固定し、距離減衰はSpotLightの通常の設定で扱う。
 - ゴール後は表示用の進行位置に追従し、停止・一時停止時は対象と強さを維持する。タイトル復帰時は開始位置で対象と強さを更新する。
-- HemisphereLightは維持する。影は上記の設定で生成し、環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ1.5。天井SpotLightの調整用仮値は白色`0xffffff`、基準の強さ30、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。SpotLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
+- HemisphereLightは維持する。影は上記の設定で生成し、環境マップは追加しない。補助光は上側が白・下側が`0x4b6570`・強さ1.0。天井SpotLightの調整用仮値は白色`0xffffff`、基準の強さ100、到達距離40、減衰2。器具は半径0.5の球体で、中心を天井面（断面中心のy + pipeRadius）に置き、下半分がチューブ内へ出る埋め込み形状とする。SpotLightは器具中心から1下（天井から1内側）に置く。器具の材質は白色の`MeshStandardMaterial`（emissiveは白、emissiveIntensity 1、roughness 1、metalness 0、toneMapped false）とする。
 
 `CourseLighting`が器具の`InstancedMesh`、共有ジオメトリ・マテリアル、4個のSpotLight、1個のHemisphereLightを所有する。個数は`max(4, round(course.length / settings.spacing))`、実間隔は`course.length / 個数`とし、現コースは16灯・約40.13間隔。`GameApp.updateView()`から`update(distance)`を呼び、循環する器具番号を選んで光源位置を更新する。`dispose()`はインスタンス描画用リソース・共有リソース・各ライトを一度ずつ解放する。照明の調整値はすべて`src/main.ts`の`settings.lighting`から必須で受け取り、クラス側に設定省略時の既定値を持たせない。
 
